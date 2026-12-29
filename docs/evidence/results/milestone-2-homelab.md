@@ -325,3 +325,66 @@ instances were all Ready. AG remained on signed read-only activation `10`.
 The AR runner is documented in `ThinkPixelAR/cmd/thinkpixelar/README.md`
 under Governed demo. TG records the provider and relay evidence in
 `ThinkPixelTG/docs/homelab-deployment-evidence.md`.
+
+## Rerun after the AR multiline event fix
+
+The rerun used AR host `53074b5`, including `b5cec4e` for multiline
+assistant events, with the previously approved ARM64 guest and agent manifest
+from activation `10`. The practice run completed and saved a signed
+checkpoint, while the prerequisite TG read timed out before reaching GitHub.
+AG returned the read authorization in 56.8 ms. A subsequent write-only Run
+`01a2c1aa-d11d-7646-94c7-ece60bd47fe2` also completed and saved a signed
+checkpoint. AG authorized the exact canary as decision
+`01a2c1ac-2457-7d64-a1a1-1d4a27847438`. TG reconciled the ambiguous result to a
+trailing newline in the projected relay credential. Go rejected the request
+header before transmission, the relay had no reservation, and GitHub returned
+zero exact matching comments. Each attempt retained its own Run and invocation
+identity. The next attempt used a fresh Session after correcting the credential.
+
+A lost LLMGW key-mint response and a subsequent Codex-declared failure both
+ended before TG received a write. AR reconciled and revoked the unused model
+key. Independent GitHub queries and the relay reservation check showed no
+canary from those attempts.
+
+The successful write used Session `01a2c1b6-7752-789d-a909-36b2f57dcaf9`,
+Execution `01a2c1b8-0797-76fa-8e80-489632324aaa`, and AG Run
+`01a2c1b7-7709-7428-9a2f-8462246bd841`. AG admitted the Run under version `15`
+and activated exact write policy version `16`, digest
+`sha256:e08a6f2a915ab7f3e308420462990a5195e38bac991b5d385ef282c16f82cd9c`.
+It constrained the comment to the Run, scratch PR and exact normalized
+arguments. TG invocation `01a2c1b8-bc7e-7ec5-98d3-7ea4f35b7a32` matched AG
+allow `01a2c1b8-cbee-7f6d-bd47-4128ebe0a2b0` and its outbox row. GitHub
+returned 201, request `C4A6:17D1:1D76746A:2CF83726:6B33A40B`, and an
+independent query found exactly one matching
+[continuation canary](https://github.com/bdobrica/thinkpixel-tg-demo-scratch-20261229/pull/1#issuecomment-8185104789).
+Codex reported `post_tool` and the marker `MAPLE-BRIDGE-4830`. Both AR and AG
+recorded success, with AG completing the Run at `12:14:12.907435Z`.
+
+AR saved signed checkpoint `01a2c1b8-f1b5-7877-83e3-3cdaa6e84e39`, manifest
+digest `sha256:7b5d5ca7541cc610c639ae92ee08601ac85047f199ccc37a3a1f52050ab113cd`,
+including the workspace and Codex thread `01a2c1b8-943c-7da0-833d-7423f0015bb8`.
+The original sandbox `01a2c1b8-0b2c-7867-ab65-88d27a941798` was released.
+An independent Kubernetes query verified the original Kata Pod
+`e4823fed-78a6-4d8f-968f-960fd8729beb` was absent before the next admission.
+AG removed the comment authorization by activating signed read-only version
+`17`, digest `sha256:371652752c91cc39957e5a4f385ba56913adffc378b55723cd0466684ccab351`.
+TG switched the relay to read-only and verified the scratch PR read path.
+
+AR restored the checkpoint under deny-all networking, verified the workspace
+file and exact prior Codex thread, and retired the offline probe. The same
+Session returned to `IDLE` at version `7`. AG then admitted distinct Run
+`01a2c1bb-a898-7c26-aba6-5393dc94e207` at policy version `17` with the same
+immutable agent version.
+
+AR lost the execution key-mint response for this first continuation
+admission before creating a sandbox. The worker claimed the Run and never
+started it. The caller cancelled it at `12:19:01.154552Z`. AR found the
+unused LLMGW key and confirmed its revocation. The Session retained the
+signed checkpoint and entered `DEGRADED` at generation `2`. AR's existing
+resume operation requires `SUSPENDED`. Re-admission as generation `3`
+would require a new verified handoff, which the current recovery path
+does not provide. The earlier comment was preserved and never replayed.
+
+AG restored the original five-minute PostgreSQL checkpoint interval and
+verified synchronous commits, `fsync`, and full-page writes. Read-only
+activation `17` remained active after both Runs were terminal.
