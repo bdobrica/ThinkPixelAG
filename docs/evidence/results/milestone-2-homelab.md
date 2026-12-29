@@ -601,3 +601,68 @@ read flow. The standing TG Deployment continued to use
 `sha256:7c326d77c36e5ce79b5b9d261362338ef5c937673895383e7a46e49fb6cb139b`
 while TG tracks the candidate's inherited Go toolchain and dependency
 advisories flagged by its aggregate security gate.
+
+### Standard release write and resume pair
+
+The full suite rerun used the normal AG, AR and TG release entry points and
+the same pinned ARM64 guest as the standard read verification. AG approved
+manifest
+`sha256:918ce9f4d571fcc90ccd1fca84751d1cf3d228ad5b95630e55fe1506cd29ccc3`
+as `01a2c22c-3a89-727e-b58d-51a259a0bd5e`. The manifest declares both
+reviewed GitHub tool IDs, `gpt-6-luna`, a 300-second Run deadline and two
+tool calls. The homelab used the existing database volume and durability
+settings. The operator ran an ordinary checkpoint before A and waited out
+the default timed checkpoint before B.
+
+Signed stable epoch `22` admitted write Run
+`01a2c230-b370-7083-aee2-1f93a94707a0`. Signed epoch `23`, digest
+`sha256:8b4d29590c08aa24e5eaaff80d24448c2d8b7bd2f20083618b3e03659aaa6aba`,
+allowed `github.pull.comment@1.0.1` for that exact Run, caller, AR worker,
+TG principal, scratch PR and body digest. The reviewed tool requested a
+25-second deadline. AG retained its five-second write decision ceiling.
+
+TG invocation `01a2c232-02c9-774d-8a11-17e646282514` matched AG allow
+`01a2c232-2518-7098-931b-e6c7ea812f29` and its durable outbox event.
+GitHub returned HTTP 201, request `C4AA:132FBA:1FEC1066:30B30202:6B33C31C`.
+An independent GitHub query found exactly one matching
+[suite canary](https://github.com/bdobrica/thinkpixel-tg-demo-scratch-20261229/pull/1#issuecomment-8188709025).
+AG recorded `run.completed` event `01a2c232-4cf4-7724-9952-6688e0f25beb`
+at `14:26:46.132565Z`. The operator activated signed read-only epoch
+`24`, digest
+`sha256:7777764d0f78db05c8db6264c8dc69ee099a37e708f62fd5c4781eafd109bbff`.
+
+AR Execution `01a2c231-390b-71cb-88fe-8b48a5e12858` completed
+successfully in Session `01a2c22e-9dc7-7731-b3b6-5d65152aea94` on Kata
+Pod `b24f37de-1c12-4dcc-8a02-f5f5b984a8d3`. Codex returned `post_tool`
+for the comment and marker `CEDAR-FERRY-6149` on thread
+`01a2c231-dda5-7243-980d-c2f2a0ae46b2`. AR saved signed checkpoint
+`01a2c232-4d02-7572-b809-7fec318b7df9`, released the sandbox and revoked
+the first execution key. Independent Kubernetes checks confirmed the
+original Pod was gone. The normal offline restore verified the checkpoint
+and returned the same Session to `IDLE` version `7`.
+
+AG admitted read-only Run `01a2c236-132b-772d-9585-f667eb22f1a3` on
+the same manifest and signed epoch `24`. AR Execution
+`01a2c236-6fd7-72ed-a2c7-ab53c5e4658c` used replacement Kata Pod
+`c2858c62-66f6-40f9-9829-676775f3ed5f` and the original Codex thread.
+A live workspace check matched the checkpoint file SHA-256
+`28830b24aa7d212fa2ba0aabd77ff693f1cdd654df7af3be39bc8145902b4d79`.
+Codex recalled the prior marker and successful comment. It returned
+`post_tool` with `isError=false` for `github.pull.get@1.0.1`, then
+completed with `CODEX_COMPLETED` and `SUCCEEDED`. The output omitted the
+optional repository finding.
+
+TG invocation `01a2c237-6e18-7552-871b-081c0a7ebd5d` matched AG allow
+`01a2c237-83d5-7e70-8ad1-7bac624f01a8` and its durable outbox event.
+GitHub returned HTTP 200, request `C4D4:1ECFC:1FA461E7:3062BEE2:6B33C480`,
+for PR object `6115648769`. AG recorded `run.completed` event
+`01a2c238-3adf-757c-a6c5-9396dfb30b85` at `14:33:14.719078Z`.
+
+Both Kata Pods and the offline probe were gone, both scoped LLMGW keys
+were disabled, and the per-Run watchers cleaned up successfully. AG, OPA,
+identity, TG and both PostgreSQL StatefulSets were Ready. AG remained on
+read-only epoch `24` with zero active Runs, the original PostgreSQL volume
+and five-minute checkpoint interval, and `fsync`, `full_page_writes`
+and `synchronous_commit` enabled. The scoped run gateways used the
+standard TG image `sha256:25a47b079ea84982f225b76f4bf3fe4cba39b840d0437687836aeff36c836560`.
+The standing TG Deployment continued to use `sha256:7c326d77c36e5ce79b5b9d261362338ef5c937673895383e7a46e49fb6cb139b`.
