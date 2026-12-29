@@ -542,3 +542,62 @@ The deployed candidate's trusted mTLS endpoint received the normal
 timestamp interval. The interval confirms the mounted setting was used.
 The deny committed as audit and outbox decision
 `01a2c204-c498-7151-90b1-73aa4c4971f8`. This check made no provider request.
+
+### Standard AR and TG read verification
+
+The approved standard AR guest
+`docker.io/library/thinkpixel-codex@sha256:f7a911c65ea3f17b4998ba5d9d5255e62a7c7356b799428da6ed2873ec5e2c02`
+resolved to AG manifest
+`sha256:8c76256620ff7d31fac8c50c34b701b29ecb693d6612ff36b54c347249c2f713`.
+The manifest declares `gpt-6-luna`, `github.pull.get`, a 300-second
+Run limit and two tool calls. The operator approved it as
+`01a2c20d-be5c-7255-b331-30ead8e293a1`.
+Signed policy artifact revision 22 became stable activation 21 with digest
+`sha256:653fe9f563ac67c0483837033bb0f5f5a764c7e5a39da1e1f3250293e385ace7`.
+The rule binds the new approved manifest, caller, worker, TG identity, tool
+version `1.0.1`, exact scratch pull request projection and the tool's
+25-second requested deadline. Comments remain denied.
+
+The first attempt's AR port-forward still pointed at the AG Pod replaced
+during rollout. A fresh mTLS forward reached the worker route, and AR
+subsequently claimed Run `01a2c20f-ce73-72ec-b40f-33fd29f55c1a` with fence
+one. The per-Run TG gateway Pod encountered a PostgreSQL connection refusal
+before AR started a sandbox or minted a model key. The Run expired before
+START with zero tool decisions. AG then confirmed `CANCELLED` version two
+through its caller API using a 25-second caller timeout. TG verified the same
+image started after a standard Kubernetes restart and used the restart policy
+for the next check.
+
+The fresh Run `01a2c217-b5fd-74d9-9ee3-2c675665259c` entered RUNNING under
+stable activation 21. It used the standard TG image
+`quay.io/bdobrica/thinkpixeltg@sha256:25a47b079ea84982f225b76f4bf3fe4cba39b840d0437687836aeff36c836560`.
+The reviewed `github.pull.get@1.0.1` catalog entry supplied the 25-second
+requested deadline. TG obtained its scoped connector access through the
+projected-credential relay. The reported MCP dispatch budget was 40 seconds.
+
+| Result | Evidence |
+|---|---|
+| AR Session | `01a2c214-7511-70f1-8e25-a2468a1b5db1` |
+| AR Execution | `01a2c218-2b64-7743-8cb7-613f5b1eb86f` |
+| Kata Pod | `37c94469-c000-47fe-a9b8-4f667086b9e0` |
+| TG invocation | `01a2c219-1724-7348-a8d7-9a045f84ba52` |
+| AG allow, audit and outbox | `01a2c219-26b2-738f-b122-ed8000c38638` |
+| Sole GitHub GET | HTTP 200, request `C4C5:1803:1B017F87:293F3BA0:6B33BCC8`, PR object `6115648769` |
+| AG completion | `01a2c219-b1c2-7744-9ed3-9954b15a76b5` at `13:59:53.538926Z` |
+
+AG returned the allow in 8.539 seconds, exceeding the earlier five-second
+authorization budget. TG returned its MCP success response 22.522 seconds after
+invocation creation. The caller received Codex's `post_tool` result and
+`execution.completed` with `CODEX_COMPLETED` and `SUCCEEDED`. AR recorded
+35,226 input tokens and 1,099 output tokens from the live LLMGW path.
+AG confirmed both verification Runs were terminal and no active Runs
+remained. AR verified its sandbox was released, the exact Sandbox and Pod
+were absent, and the execution-scoped LLMGW key was disabled.
+
+TG recorded one provider GET and zero writes for this Run. It retired the
+per-Run gateway resources, relay and tunnel. Both standing deployments and
+PostgreSQL StatefulSets remained Ready. The scoped TG candidate qualified the
+read flow. The standing TG Deployment continued to use
+`sha256:7c326d77c36e5ce79b5b9d261362338ef5c937673895383e7a46e49fb6cb139b`
+while TG tracks the candidate's inherited Go toolchain and dependency
+advisories flagged by its aggregate security gate.
