@@ -1,22 +1,25 @@
 {
   "date": "2026-12-29",
-  "revision": "24999a923c5a4c9db82e2766fcbe0c6848babb8b",
+  "revision": "ff6e7eca9ec3f43a8eeebf45adfddd3d74a249fe",
+  "local_rehearsal_revision": "24999a923c5a4c9db82e2766fcbe0c6848babb8b",
   "version": "0.1.0-rc.3",
   "created": "2026-12-29T17:39:11+02:00",
   "source_date_epoch": 1798558751,
   "components": {
     "ag": {
-      "image_index": "quay.io/bdobrica/thinkpixelag@sha256:bc1868109fda4b6478d46a97d0369ebc3d525d9da7b24764caf9e06240f1e3b2",
+      "image_index": "quay.io/bdobrica/thinkpixelag@sha256:ed5f1140176dcafc027adc3bdd69ab276ebfba30426e6e8f49100cadb27afaad",
       "tag": "quay.io/bdobrica/thinkpixelag:0.1.0-rc.3",
+      "github_actions_release_run": 52559845477,
+      "github_actions_ci_run": 52559145035,
       "platforms": {
         "amd64": {
-          "manifest_digest": "sha256:1c616d7a5654d3476e8007b17ea77a0db560bf81c2f84f299c2fb1eb09ab1ba8",
-          "image_config_digest": "sha256:8a11cb54f9d172c6848c68406b2229d6fea3238f0c",
+          "manifest_digest": "sha256:3b0aaa79fdf7fef951eb2bce15cd9e9e8ea2e58b4ec74620a76882fef32db4b1",
+          "attestation_manifests": [
+            "sha256:eb0690b6c449d9417102452e15d30b198cd5e1a4d37d4449db2be4eeebdd211a"
+          ],
+          "local_rehearsal_manifest_digest": "sha256:1c616d7a5654d3476e8007b17ea77a0db560bf81c2f84f299c2fb1eb09ab1ba8",
           "labels_platform_user_match": true,
           "container_smoke_passed": true,
-          "attestation_manifests": [
-            "sha256:3f40719c58278b8fab1395cdd083ba4cfd96670e1b7d89afb955f84528b1991f"
-          ],
           "vulnerability_occurrences_by_severity": {},
           "bundle": {
             "filename": "thinkpixelag-0.1.0-rc.3-amd64.tar.gz",
@@ -24,12 +27,12 @@
           }
         },
         "arm64": {
-          "manifest_digest": "sha256:d9e418625ded1f16785867f94122d30974af75704f79e131f03e2cb9abccaa6a",
-          "image_config_digest": "sha256:ef6a9c0156031749fcd9b340fb8593dfb7103f816d",
-          "labels_platform_user_match": true,
+          "manifest_digest": "sha256:b1bbcec90a5ecd97c6d8d1fcaa69470953b74be2c476fe6dd97bec98e3c56565",
           "attestation_manifests": [
-            "sha256:5d3b00b3439844909c2e16be32a249bbd2b77468a2ee8d61c26df2d3e95c4012"
+            "sha256:e5150cfcfe819dd3c1eec7051e7c7114d0745494a498f0b8ec4c0549651f926e"
           ],
+          "local_rehearsal_manifest_digest": "sha256:d9e418625ded1f16785867f94122d30974af75704f79e131f03e2cb9abccaa6a",
+          "labels_platform_user_match": true,
           "vulnerability_occurrences_by_severity": {},
           "bundle": {
             "filename": "thinkpixelag-0.1.0-rc.3-arm64.tar.gz",
@@ -41,14 +44,14 @@
   },
   "publication": {
     "registry": "quay.io/bdobrica/thinkpixelag",
-    "oci_images_and_buildkit_attachments": "published for AG (linux/amd64, linux/arm64)",
+    "oci_images_and_buildkit_attachments": "published for AG (linux/amd64, linux/arm64) via GitHub Actions Release run 52559845477",
     "optional_console_image": "not republished in this run; 0.1.0-rc.2 console image remains separate",
-    "local_artifact_archives": "generated and checksum verified in dist/; not uploaded as GitHub release assets",
+    "local_artifact_archives": "generated and checksum verified in dist/ and in GitHub Actions run 52559845477; not uploaded as GitHub release assets",
     "semantic_git_tag": false,
     "github_release": false,
     "cosign_signature": false,
-    "github_oidc_attestation": false,
-    "authentication": "unsigned local BuildKit provenance and metadata; configure QUAY_USERNAME and QUAY_PASSWORD secrets in GitHub Actions to produce OIDC-attested releases on tag push"
+    "github_oidc_attestation": true,
+    "authentication": "GitHub OIDC build provenance attested for release archive checksums in run 52559845477"
   },
   "compatibility": {
     "baseline": "0008dc0bf8c3883558f282c0d8a7d6fb06fb04ba",

@@ -9,16 +9,19 @@ not a live cluster status or a new production qualification.
 <a id="candidate-rc3"></a>
 ## 0.1.0-rc.3: governed runtime seams, full configurability, and Quay release pipeline
 
-Qualified and published on **2026-12-29**, from source
-`24999a923c5a4c9db82e2766fcbe0c6848babb8b`, with schema **23** and Go **1.26.12**.
-The [candidate inventory](results/integration-candidate-rc3.json) records exact
-platform digests, bundle checksums, Trivy scan results, and scope.
+Qualified and published on **2026-12-29**, with schema **23** and Go **1.26.12**.
+GitHub Actions CI run `52559145035` passed all 8 jobs on `ff6e7ec`, and GitHub
+Actions Release run `52559845477` built, scanned, OIDC-attested, and published
+the live multi-architecture image to `quay.io/bdobrica/thinkpixelag:0.1.0-rc.3`.
+The [candidate inventory](results/integration-candidate-rc3.json) records both the
+GitHub Actions publication and the earlier local rehearsal digests, bundle
+checksums, Trivy scan results, and scope.
 
-| Component | Published immutable image index |
+| Component | Published immutable image index (`ff6e7ec`, GitHub Actions run `52559845477`) |
 |---|---|
-| AG (`quay.io/bdobrica/thinkpixelag:0.1.0-rc.3`) | `quay.io/bdobrica/thinkpixelag@sha256:bc1868109fda4b6478d46a97d0369ebc3d525d9da7b24764caf9e06240f1e3b2` |
-| Linux AMD64 manifest | `sha256:1c616d7a5654d3476e8007b17ea77a0db560bf81c2f84f299c2fb1eb09ab1ba8` |
-| Linux ARM64 manifest | `sha256:d9e418625ded1f16785867f94122d30974af75704f79e131f03e2cb9abccaa6a` |
+| AG (`quay.io/bdobrica/thinkpixelag:0.1.0-rc.3`) | `quay.io/bdobrica/thinkpixelag@sha256:ed5f1140176dcafc027adc3bdd69ab276ebfba30426e6e8f49100cadb27afaad` |
+| Linux AMD64 manifest | `sha256:3b0aaa79fdf7fef951eb2bce15cd9e9e8ea2e58b4ec74620a76882fef32db4b1` |
+| Linux ARM64 manifest | `sha256:b1bbcec90a5ecd97c6d8d1fcaa69470953b74be2c476fe6dd97bec98e3c56565` |
 
 Both Linux AMD64 and ARM64 manifests include BuildKit SBOM and provenance
 attachments and passed Trivy 0.69.3 (DB updated 2026-12-29) with **zero

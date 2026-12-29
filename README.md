@@ -33,10 +33,36 @@ integration boundaries.
 
 ## Quick start
 
-Follow the [quick start](docs/quickstart.md) to install AG and use its HTTP API locally.
-Choose the [local sandbox or team Kubernetes PoC](docs/examples/README.md), then
-use the [operations guide](docs/operations/README.md) to configure and run AG.
-The [changelog](CHANGELOG.md) records the current candidate and changes.
+Run the published `0.1.0-rc.3` multi-architecture image (`linux/amd64`, `linux/arm64`)
+with its minimum dependencies (PostgreSQL 18.4, OPA 1.19.0, and schema migration):
+
+**Docker Compose:**
+
+```sh
+docker compose -f deploy/quickstart/compose.yaml up --detach --wait
+curl -i http://127.0.0.1:8080/livez
+curl -i http://127.0.0.1:8080/readyz
+```
+
+**Kubernetes:**
+
+```sh
+kubectl apply -f deploy/quickstart/kubernetes.yaml
+kubectl -n thinkpixelag-quickstart wait --for=condition=complete job/thinkpixelag-migrate --timeout=120s
+kubectl -n thinkpixelag-quickstart port-forward svc/thinkpixelag 8080:8080
+```
+
+`/livez` returns `200 OK`; `/readyz` fails closed (`503`) until an active policy
+is bootstrapped. Configure AG through [deployment.json](deploy/quickstart/deployment.json)
+(`THINKPIXELAG_CONFIG_FILE`) or `THINKPIXELAG_*` environment variables (see the
+[configuration reference](docs/configuration.md)).
+
+For a complete local walkthrough with OIDC identity, operator bootstrap, policy
+promotion, and optional console, follow [docs/quickstart.md](docs/quickstart.md)
+or [deploy/quickstart/README.md](deploy/quickstart/README.md). Choose the
+[local sandbox or team Kubernetes PoC](docs/examples/README.md), then use the
+[operations guide](docs/operations/README.md) for production deployments. The
+[changelog](CHANGELOG.md) records the current candidate and changes.
 
 ## Key concepts
 

@@ -1,0 +1,112 @@
+name: ${COMPOSE_PROJECT_NAME:-thinkpixelag-rc}
+
+# Minimal local evaluation stack running the published ThinkPixelAG 0.1.0-rc.3
+# image alongside pinned PostgreSQL 18.4 and OPA 1.19.0.
+# Credentials below are local-only placeholders bound strictly to 127.0.0.1.
+
+services:
+  postgres:
+    image: postgres:18.4-alpine3.23@sha256:996d0920e4ff9df1fc19dacb904492f3c1ec0ec1cc338f0ad7123be7731c5f5e
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-thinkpixelag_local}
+      POSTGRES_USER: ${POSTGRES_USER:-thinkpixelag_local}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-thinkpixelag_local_only_change_me}
+    ports:
+      - name: postgres
+        target: 5432
+        published: "${POSTGRES_PORT:-5432}"
+        host_ip: 127.0.0.1
+        protocol: tcp
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 20s
+
+  opa:
+    image: openpolicyagent/opa:1.19.0-debug@sha256:ec3c7a29a21ce96d71231cb4befa2561205fe84e5a2dc3cc46ac7bc8bd21b3a4
+    command:
+      - run
+      - --server
+      - --addr=0.0.0.0:8181
+      - --log-format=json
+      - --log-level=info
+    ports:
+      - name: opa
+        target: 8181
+        published: "${OPA_PORT:-8181}"
+        host_ip: 127.0.0.1
+        protocol: tcp
+    healthcheck:
+      test: ["CMD", "/opa", "eval", "--fail", "http.send({\"method\":\"get\",\"url\":\"http://127.0.0.1:8181/health\"}).status_code == 200"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+      start_period: 2s
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 10s
+
+  migrate:
+    image: ${THINKPIXELAG_IMAGE:-quay.io/bdobrica/thinkpixelag:0.1.0-rc.3@sha256:ed5f1140176dcafc027adc3bdd69ab276ebfba30426e6e8f49100cadb27afaad}
+    entrypoint: ["/thinkpixelag-migrate"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      THINKPIXELAG_DATABASE_URL: postgresql://${POSTGRES_USER:-thinkpixelag_local}:${POSTGRES_PASSWORD:-thinkpixelag_local_only_change_me}@postgres:5432/${POSTGRES_DB:-thinkpixelag_local}?sslmode=disable
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: "no"
+
+  thinkpixelag:
+    image: ${THINKPIXELAG_IMAGE:-quay.io/bdobrica/thinkpixelag:0.1.0-rc.3@sha256:ed5f1140176dcafc027adc3bdd69ab276ebfba30426e6e8f49100cadb27afaad}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      opa:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      THINKPIXELAG_CONFIG_FILE: /etc/thinkpixelag/deployment.json
+      THINKPIXELAG_DATABASE_URL: postgresql://${POSTGRES_USER:-thinkpixelag_local}:${POSTGRES_PASSWORD:-thinkpixelag_local_only_change_me}@postgres:5432/${POSTGRES_DB:-thinkpixelag_local}?sslmode=disable
+      # Override OIDC or governed runtime settings via env vars if needed, e.g.:
+      # THINKPIXELAG_OIDC_ISSUER_URL: https://idp.example.invalid/realms/dev
+      # THINKPIXELAG_OIDC_AUDIENCE: thinkpixelag
+      # THINKPIXELAG_CURSOR_HMAC_KEY: <at-least-32-byte-secret>
+      # THINKPIXELAG_RUNTIME_POLICY_CHANNEL: stable
+      # THINKPIXELAG_RUNTIME_AUTHORITY_CONSTRAINTS: '{"max_execution_time_seconds":3600,"max_llm_tokens":10000,"max_tool_calls":100}'
+    volumes:
+      - ./deployment.json:/etc/thinkpixelag/deployment.json:ro
+    ports:
+      - name: http
+        target: 8080
+        published: "${AG_PORT:-8080}"
+        host_ip: 127.0.0.1
+        protocol: tcp
+    read_only: true
+    tmpfs:
+      - /tmp:size=1m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 20s
+
+volumes:
+  postgres-data:

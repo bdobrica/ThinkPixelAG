@@ -1,0 +1,15 @@
+{
+  "environment": "local",
+  "http_address": ":8080",
+  "http_handler_timeout": "22s",
+  "http_write_timeout": "30s",
+  "database_statement_timeout": "18s",
+  "database_lock_timeout": "8s",
+  "tool_authorization_read_ttl": "25s",
+  "opa_url": "http://opa:8181",
+  "log_level": "info",
+  "metrics_enabled": true,
+  "tracing_mode": "noop",
+  "oidc_issuer_url": "http://127.0.0.1:5556/dex",
+  "oidc_audience": "thinkpixelag-local"
+}

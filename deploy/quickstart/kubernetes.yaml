@@ -1,0 +1,338 @@
+# Minimal Kubernetes quickstart manifest for ThinkPixelAG 0.1.0-rc.3 with its
+# required dependencies (PostgreSQL 18.4 and OPA 1.19.0).
+#
+# Non-production evaluation defaults only: replace the Secret values, OIDC
+# issuer/audience, and storage settings before using in a shared environment.
+# For hardened production templates, see deploy/kubernetes/base/.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: thinkpixelag-quickstart
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: thinkpixelag
+  namespace: thinkpixelag-quickstart
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: thinkpixelag-quickstart-secrets
+  namespace: thinkpixelag-quickstart
+type: Opaque
+stringData:
+  POSTGRES_DB: thinkpixelag_local
+  POSTGRES_USER: thinkpixelag_local
+  POSTGRES_PASSWORD: thinkpixelag_local_only_change_me
+  THINKPIXELAG_DATABASE_URL: postgresql://thinkpixelag_local:thinkpixelag_local_only_change_me@postgres:5432/thinkpixelag_local?sslmode=disable
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: thinkpixelag-quickstart-config
+  namespace: thinkpixelag-quickstart
+data:
+  deployment.json: |
+    {
+      "environment": "test",
+      "http_address": ":8080",
+      "http_handler_timeout": "22s",
+      "http_write_timeout": "30s",
+      "database_statement_timeout": "18s",
+      "database_lock_timeout": "8s",
+      "tool_authorization_read_ttl": "25s",
+      "opa_url": "http://opa:8181",
+      "log_level": "info",
+      "metrics_enabled": true,
+      "tracing_mode": "noop",
+      "oidc_issuer_url": "https://idp.example.invalid",
+      "oidc_audience": "thinkpixelag"
+    }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: thinkpixelag-quickstart
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: thinkpixelag-postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: thinkpixelag-quickstart
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: thinkpixelag-postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: thinkpixelag-postgres
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      containers:
+        - name: postgres
+          image: postgres:18.4-alpine3.23@sha256:996d0920e4ff9df1fc19dacb904492f3c1ec0ec1cc338f0ad7123be7731c5f5e
+          envFrom:
+            - secretRef:
+                name: thinkpixelag-quickstart-secrets
+          ports:
+            - name: postgres
+              containerPort: 5432
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            initialDelaySeconds: 3
+            periodSeconds: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: opa
+  namespace: thinkpixelag-quickstart
+spec:
+  selector:
+    app.kubernetes.io/name: thinkpixelag-opa
+  ports:
+    - name: http
+      port: 8181
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opa
+  namespace: thinkpixelag-quickstart
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: thinkpixelag-opa
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: thinkpixelag-opa
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: opa
+          image: openpolicyagent/opa:1.19.0-debug@sha256:ec3c7a29a21ce96d71231cb4befa2561205fe84e5a2dc3cc46ac7bc8bd21b3a4
+          args:
+            - run
+            - --server
+            - --addr=0.0.0.0:8181
+            - --log-format=json
+            - --log-level=info
+          ports:
+            - name: http
+              containerPort: 8181
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: thinkpixelag-migrate
+  namespace: thinkpixelag-quickstart
+spec:
+  backoffLimit: 10
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: thinkpixelag-migrate
+    spec:
+      restartPolicy: OnFailure
+      serviceAccountName: thinkpixelag
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: quay.io/bdobrica/thinkpixelag:0.1.0-rc.3@sha256:ed5f1140176dcafc027adc3bdd69ab276ebfba30426e6e8f49100cadb27afaad
+          command: ["/thinkpixelag-migrate"]
+          env:
+            - name: THINKPIXELAG_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: thinkpixelag-quickstart-secrets
+                  key: THINKPIXELAG_DATABASE_URL
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: thinkpixelag
+  namespace: thinkpixelag-quickstart
+spec:
+  selector:
+    app.kubernetes.io/name: thinkpixelag
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: thinkpixelag
+  namespace: thinkpixelag-quickstart
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: thinkpixelag
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: thinkpixelag
+    spec:
+      serviceAccountName: thinkpixelag
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: thinkpixelag
+          image: quay.io/bdobrica/thinkpixelag:0.1.0-rc.3@sha256:ed5f1140176dcafc027adc3bdd69ab276ebfba30426e6e8f49100cadb27afaad
+          env:
+            - name: THINKPIXELAG_CONFIG_FILE
+              value: /etc/thinkpixelag/deployment.json
+            - name: THINKPIXELAG_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: thinkpixelag-quickstart-secrets
+                  key: THINKPIXELAG_DATABASE_URL
+          ports:
+            - name: http
+              containerPort: 8080
+          startupProbe:
+            httpGet:
+              path: /livez
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/thinkpixelag
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: "2"
+              memory: 1Gi
+      volumes:
+        - name: config
+          configMap:
+            name: thinkpixelag-quickstart-config
+        - name: tmp
+          emptyDir:
+            sizeLimit: 1Mi

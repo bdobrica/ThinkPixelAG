@@ -4,6 +4,8 @@ The root `compose.yaml` provides the development-only dependency stack. Images
 are pinned by immutable multi-platform digest: PostgreSQL 18.4 is authoritative,
 OPA 1.19.0 evaluates policy, and Valkey 9.1.1 is an optional disposable cache.
 It does not represent the production topology or production security settings.
+For a runnable stack that also includes the published `0.1.0-rc.3` AG image and
+migration Job (Compose and minimal Kubernetes), see [deploy/quickstart](quickstart/README.md).
 
 ```sh
 make dev-up          # PostgreSQL and OPA; wait until healthy
