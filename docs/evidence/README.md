@@ -6,6 +6,11 @@ log. Decisions belong in [ADRs](../adr/README.md), version changes in the
 [operations](../operations/README.md). Results below are dated observations,
 not a live cluster status or a new production qualification.
 
+## Milestone 2 homelab deployment
+
+The [homelab deployment record](results/milestone-2-homelab.md) identifies the
+AG artifact, installation checks, private service endpoints and AG/TG smoke scope.
+
 <a id="candidate-rc2"></a>
 ## 0.1.0-rc.2: administration and harness guidance
 
