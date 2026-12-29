@@ -72,7 +72,7 @@
     },
     {
       "path": "google.golang.org/genproto/googleapis/api",
-      "version": "v0.0.0-20260803160001-6ac0973c030d",
+      "version": "v0.0.0-20260928230214-8a89bd6388cc",
       "owner": "maintainers",
       "reason": "OTLP/gRPC dependencies select this exact generated API revision",
       "approval": "ENG-005",
@@ -80,7 +80,7 @@
     },
     {
       "path": "google.golang.org/genproto/googleapis/rpc",
-      "version": "v0.0.0-20260803160001-6ac0973c030d",
+      "version": "v0.0.0-20260928230214-8a89bd6388cc",
       "owner": "maintainers",
       "reason": "OTLP/gRPC dependencies select this exact generated RPC revision",
       "approval": "ENG-005",

@@ -2,7 +2,7 @@ module github.com/bdobrica/ThinkPixelAG/tools
 
 go 1.26.0
 
-toolchain go1.26.6
+toolchain go1.26.12
 
 tool (
 	github.com/google/go-licenses/v2
