@@ -67,6 +67,13 @@ All ThinkPixel integrations must remain optional/configurable where standalone o
 - Preserve tenant isolation, OIDC authority mapping, policy activation, immutable agent-version identity, append-only lifecycle decisions, resource accounting, and revocation freshness semantics captured in existing ADRs/docs.
 - Add cross-component contracts incrementally rather than embedding MP/AR/TG/MEM-specific internal models into the AG domain.
 
+- Treat qualification identities, agents, policies, and Runs as external
+  fixtures. Configure them through AG's supported interfaces and exercise the
+  same authorization, lifecycle, policy, and evidence path in every environment.
+- Use supported runtime settings for environment-specific timeouts. Verify the
+  downstream caller receives the expected decision and completes the governed
+  operation before claiming workflow success.
+
 ## Structure guidance
 
 - The existing `api`, `cmd`, `internal`, `migrations`, `policies`, `test`, `deploy`, docs hierarchy, and Makefile are close to the preferred mature-service layout.
