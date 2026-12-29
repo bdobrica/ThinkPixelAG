@@ -57,6 +57,8 @@ jobs:
             go.sum
             tools/go.sum
       - run: make test
+      - run: make test-harness
+      - run: make test-evaluation
 
   race:
     name: Race tests
@@ -123,6 +125,7 @@ jobs:
             tools/go.sum
       - run: make compose-check
       - run: make test-integration
+      - run: make test-e2e
 
   security:
     name: Dependency, vulnerability, and license checks

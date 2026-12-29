@@ -9,19 +9,22 @@ Keep [accepted qualification limits](../adr/0012-integration-rc-qualification-de
 and [local signing limits](../adr/0016-local-development-policy-promotion.md) explicit.
 
 The [release workflow](../../.github/workflows/release.yaml) builds AG and console
-independently for Linux AMD64/ARM64, records immutable image indexes and BuildKit
-SBOM/provenance attachments, and scans **each platform image**, including unfixed
-HIGH/CRITICAL findings. The console remains an optional deployment. A failure in
-its release gate must not be represented as a successfully qualified console.
+independently for Linux AMD64/ARM64, pushes them to `quay.io/bdobrica/thinkpixelag`
+(using the `QUAY_USERNAME` and `QUAY_PASSWORD` repository secrets, with tag
+`${VERSION}` for AG and `${VERSION}-console` for the optional console), records
+immutable image indexes and BuildKit SBOM/provenance attachments, and scans
+**each platform image**, including unfixed HIGH/CRITICAL findings. The console
+remains an optional deployment. A failure in its release gate must not be
+represented as a successfully qualified console.
 
 To generate local inventories for an already pushed image, use a fresh private
 output directory per component/platform and a clean source commit:
 
 ```sh
-export VERSION=0.1.0-rc.2
+export VERSION=0.1.0-rc.3
 export REVISION="$(git rev-parse HEAD)"
 export SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
-export IMAGE=quay.io/OWNER/thinkpixelag@sha256:PLATFORM_MANIFEST_DIGEST
+export IMAGE=quay.io/bdobrica/thinkpixelag@sha256:PLATFORM_MANIFEST_DIGEST
 export ARCHITECTURE=amd64  # repeat for arm64 with its matching image digest
 export COMPONENT=ag      # console for its independent image inventory
 export OUTPUT_DIR="$PWD/dist/$COMPONENT-$ARCHITECTURE"
