@@ -6,9 +6,11 @@ image="${IMAGE:-thinkpixelag:dev}"
 container="thinkpixelag-smoke-$$"
 expected_version="${VERSION:-smoke-version}"
 expected_revision="${REVISION:-smoke-revision}"
+config_file=$(mktemp)
 
 cleanup() {
     "$docker_bin" rm --force "$container" >/dev/null 2>&1 || true
+    rm -f "$config_file"
 }
 trap cleanup EXIT
 
@@ -25,15 +27,26 @@ if "$docker_bin" run --rm --entrypoint /bin/sh "$image" -c true >/dev/null 2>&1;
     exit 1
 fi
 
+cat >"$config_file" <<'JSON'
+{
+  "http_address": ":8081",
+  "oidc_issuer_url": "http://127.0.0.1:5556/smoke",
+  "oidc_audience": "thinkpixelag-smoke",
+  "tool_authorization_read_ttl": "25s"
+}
+JSON
+chmod 0644 "$config_file"
+
 "$docker_bin" run --detach --name "$container" \
     --read-only \
     --cap-drop ALL \
     --security-opt no-new-privileges \
     --tmpfs /tmp:rw,noexec,nosuid,size=1m \
     --publish 127.0.0.1::8080 \
+    --mount "type=bind,src=$config_file,dst=/deployment.json,readonly" \
+    --env THINKPIXELAG_CONFIG_FILE=/deployment.json \
+    --env THINKPIXELAG_HTTP_ADDRESS=:8080 \
     --env THINKPIXELAG_DATABASE_URL=postgresql://smoke:smoke@127.0.0.1:5432/smoke?sslmode=disable \
-    --env THINKPIXELAG_OIDC_ISSUER_URL=http://127.0.0.1:5556/smoke \
-    --env THINKPIXELAG_OIDC_AUDIENCE=thinkpixelag-smoke \
     "$image" >/dev/null
 
 address=$("$docker_bin" port "$container" 8080/tcp)
@@ -61,4 +74,4 @@ test "$read_only" = "true"
 "$docker_bin" stop --time 5 "$container" >/dev/null
 exit_code=$("$docker_bin" inspect --format '{{.State.ExitCode}}' "$container")
 test "$exit_code" = "0"
-printf 'container-smoke: shell-free non-root image, read-only runtime, liveness/fail-closed readiness, metadata, and SIGTERM verified\n'
+printf 'container-smoke: deployment configuration and environment override, shell-free non-root image, read-only runtime, liveness/fail-closed readiness, metadata, and SIGTERM verified\n'

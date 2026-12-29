@@ -7,9 +7,8 @@ has no passwords and binds only to loopback. It is not company SSO.
 
 Requirements: Linux (including WSL), Docker, Python 3.13 and the repository's Go
 toolchain. Work from the repository root. Use a private Linux home directory for
-state, not a shared Windows filesystem. The published rc.1 fixture example under
-`deploy/demo` is retained for older installations; do not point this installer
-at that database or remove its volumes.
+state. Allocate a dedicated database and preserve any existing rc.1 fixture
+installation's volumes.
 
 ```sh
 python3 -m venv .cache/evaluation-venv

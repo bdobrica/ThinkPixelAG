@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -59,6 +61,60 @@ func TestLoadDefaultsEnvironmentAndFlagPrecedence(t *testing.T) {
 	}
 	if c.Database.MinConnections != 2 || c.Database.MaxConnections != 24 || c.Database.StatementTimeout != 10*time.Second {
 		t.Errorf("database pool policy was not loaded: %#v", c.Database)
+	}
+}
+
+func TestLoadDeploymentFile(t *testing.T) {
+	t.Parallel()
+	environment := validEnvironment()
+	environment[configFileEnv] = filepath.Join(t.TempDir(), "deployment.json")
+	environment["THINKPIXELAG_HTTP_HANDLER_TIMEOUT"] = "23s"
+	environment["THINKPIXELAG_DATABASE_MAX_CONNECTIONS"] = "15"
+	if err := os.WriteFile(environment[configFileEnv], []byte(`{
+		"http_handler_timeout": "22s",
+		"database_max_connections": 10,
+		"database_statement_timeout": "18s",
+		"tool_authorization_read_ttl": "25s",
+		"metrics_enabled": false
+	}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := load([]string{"--database-max-connections=20"}, environment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.HTTP.HandlerTimeout != 23*time.Second || c.Database.MaxConnections != 20 ||
+		c.Database.StatementTimeout != 18*time.Second || c.ToolAuthorizationReadTTL != 25*time.Second ||
+		c.Telemetry.MetricsEnabled || c.HTTP.WriteTimeout != 30*time.Second {
+		t.Fatalf("deployment settings did not merge with defaults, environment and flags: %v", c)
+	}
+}
+
+func TestLoadRejectsInvalidDeploymentFile(t *testing.T) {
+	t.Parallel()
+	for _, file := range []struct {
+		content, wantError string
+	}{
+		{`{"database_url":"sensitive-file-value"}`, "environment-only"},
+		{`{"http_hander_timeout":"22s"}`, "unknown"},
+		{`{"http_handler_timeout":"22s","http_handler_timeout":"23s"}`, "repeats"},
+		{`{"http_handler_timeout":null}`, "string, number, or boolean"},
+		{`{"http_handler_timeout":"soon"}`, "Go duration"},
+		{`{"tool_authorization_read_ttl":"31s"}`, "read TTL"},
+		{`{"http_handler_timeout":"22s"} {}`, "trailing"},
+		{`[]`, "JSON object"},
+	} {
+		t.Run(file.wantError, func(t *testing.T) {
+			environment := validEnvironment()
+			environment[configFileEnv] = filepath.Join(t.TempDir(), "deployment.json")
+			if err := os.WriteFile(environment[configFileEnv], []byte(file.content), 0600); err != nil {
+				t.Fatal(err)
+			}
+			_, err := load(nil, environment)
+			if err == nil || !strings.Contains(err.Error(), file.wantError) || strings.Contains(err.Error(), "sensitive-file-value") {
+				t.Fatal("wanted a redacted diagnostic containing", file.wantError)
+			}
+		})
 	}
 }
 

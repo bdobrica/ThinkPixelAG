@@ -117,5 +117,5 @@ and restart API/console with the new immutable images. Do not down-migrate or
 restart an old database writer to roll back. Use
 [monitoring](../../operations/monitoring.md), [recovery](../../operations/backup-recovery.md)
 and [operator mapping recovery](../../operations/bootstrap.md#recover-administrator-mappings).
-The old fixture-based `deploy/demo/kubernetes.py` remains available for existing
-rc.1 evaluations; do not reuse that database as a fresh bootstrap target.
+Preserve any existing rc.1 evaluation database and allocate a dedicated
+database for a fresh bootstrap.

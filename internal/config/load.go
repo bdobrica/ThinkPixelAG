@@ -11,11 +11,13 @@ import (
 	"time"
 )
 
-const envPrefix = "THINKPIXELAG_"
+const (
+	envPrefix     = "THINKPIXELAG_"
+	configFileEnv = envPrefix + "CONFIG_FILE"
+)
 
-var knownEnvironment = map[string]func(*Config, string) error{
+var publicSettings = map[string]func(*Config, string) error{
 	"THINKPIXELAG_RUNTIME_FILE":                      setString(func(c *Config) *string { return &c.RuntimeFile }),
-	"THINKPIXELAG_CURSOR_HMAC_KEY":                   setSecret(func(c *Config) *Secret { return &c.CursorKey }),
 	"THINKPIXELAG_ENVIRONMENT":                       setEnvironment,
 	"THINKPIXELAG_TOOL_AUTHORIZATION_READ_TTL":       setDuration(func(c *Config) *time.Duration { return &c.ToolAuthorizationReadTTL }),
 	"THINKPIXELAG_HTTP_ADDRESS":                      setString(func(c *Config) *string { return &c.HTTP.Address }),
@@ -27,7 +29,6 @@ var knownEnvironment = map[string]func(*Config, string) error{
 	"THINKPIXELAG_HTTP_WRITE_TIMEOUT":                setDuration(func(c *Config) *time.Duration { return &c.HTTP.WriteTimeout }),
 	"THINKPIXELAG_HTTP_IDLE_TIMEOUT":                 setDuration(func(c *Config) *time.Duration { return &c.HTTP.IdleTimeout }),
 	"THINKPIXELAG_HTTP_SHUTDOWN_TIMEOUT":             setDuration(func(c *Config) *time.Duration { return &c.HTTP.ShutdownTimeout }),
-	"THINKPIXELAG_DATABASE_URL":                      setSecret(func(c *Config) *Secret { return &c.Database.URL }),
 	"THINKPIXELAG_DATABASE_CONNECT_TIMEOUT":          setDuration(func(c *Config) *time.Duration { return &c.Database.ConnectTimeout }),
 	"THINKPIXELAG_DATABASE_HEALTH_TIMEOUT":           setDuration(func(c *Config) *time.Duration { return &c.Database.HealthTimeout }),
 	"THINKPIXELAG_DATABASE_STATEMENT_TIMEOUT":        setDuration(func(c *Config) *time.Duration { return &c.Database.StatementTimeout }),
@@ -42,7 +43,6 @@ var knownEnvironment = map[string]func(*Config, string) error{
 	"THINKPIXELAG_OPA_TIMEOUT":                       setDuration(func(c *Config) *time.Duration { return &c.OPA.Timeout }),
 	"THINKPIXELAG_OPA_DECISION_MAX_TTL":              setDuration(func(c *Config) *time.Duration { return &c.OPA.DecisionMaxTTL }),
 	"THINKPIXELAG_OPA_BUNDLE_MAX_AGE":                setDuration(func(c *Config) *time.Duration { return &c.OPA.BundleMaxAge }),
-	"THINKPIXELAG_OPA_BEARER_TOKEN":                  setSecret(func(c *Config) *Secret { return &c.OPA.BearerToken }),
 	"THINKPIXELAG_METRICS_ENABLED":                   setBool(func(c *Config) *bool { return &c.Telemetry.MetricsEnabled }),
 	"THINKPIXELAG_TRACING_MODE":                      setString(func(c *Config) *string { return &c.Telemetry.TracingMode }),
 	"THINKPIXELAG_SERVICE_NAME":                      setString(func(c *Config) *string { return &c.Telemetry.ServiceName }),
@@ -50,8 +50,6 @@ var knownEnvironment = map[string]func(*Config, string) error{
 	"THINKPIXELAG_TRACE_SAMPLE_RATIO":                setFloat64(func(c *Config) *float64 { return &c.Telemetry.TraceSampleRatio }),
 	"THINKPIXELAG_TRACE_EXPORT_TIMEOUT":              setDuration(func(c *Config) *time.Duration { return &c.Telemetry.TraceExportTimeout }),
 	"THINKPIXELAG_TRACE_BATCH_TIMEOUT":               setDuration(func(c *Config) *time.Duration { return &c.Telemetry.TraceBatchTimeout }),
-	"THINKPIXELAG_VALKEY_URL":                        setSecret(func(c *Config) *Secret { return &c.Valkey.URL }),
-	"THINKPIXELAG_VALKEY_CACHE_HMAC_KEY":             setSecret(func(c *Config) *Secret { return &c.Valkey.CacheIntegrityKey }),
 	"THINKPIXELAG_VALKEY_TIMEOUT":                    setDuration(func(c *Config) *time.Duration { return &c.Valkey.Timeout }),
 	"THINKPIXELAG_OIDC_ISSUER_URL":                   setString(func(c *Config) *string { return &c.OIDC.IssuerURL }),
 	"THINKPIXELAG_OIDC_AUDIENCE":                     setString(func(c *Config) *string { return &c.OIDC.Audience }),
@@ -70,20 +68,32 @@ var knownEnvironment = map[string]func(*Config, string) error{
 	"THINKPIXELAG_SIGNING_ALGORITHM":                 setString(func(c *Config) *string { return &c.Signing.Algorithm }),
 	"THINKPIXELAG_EVIDENCE_SINK_ID":                  setString(func(c *Config) *string { return &c.Evidence.SinkID }),
 	"THINKPIXELAG_EVIDENCE_ENDPOINT":                 setString(func(c *Config) *string { return &c.Evidence.Endpoint }),
-	"THINKPIXELAG_EVIDENCE_BEARER_TOKEN":             setSecret(func(c *Config) *Secret { return &c.Evidence.BearerToken }),
 	"THINKPIXELAG_EVIDENCE_TIMEOUT":                  setDuration(func(c *Config) *time.Duration { return &c.Evidence.Timeout }),
 	"THINKPIXELAG_EVIDENCE_MAX_RESPONSE_BYTES":       setInt64(func(c *Config) *int64 { return &c.Evidence.MaxResponseBytes }),
 }
 
-// Load reads process environment and command-line arguments, then validates the
-// result. Precedence is defaults, environment, flags. Unknown prefixed
-// environment variables and unknown/positional flags are rejected.
+var secretSettings = map[string]func(*Config, string) error{
+	"THINKPIXELAG_CURSOR_HMAC_KEY":       setSecret(func(c *Config) *Secret { return &c.CursorKey }),
+	"THINKPIXELAG_DATABASE_URL":          setSecret(func(c *Config) *Secret { return &c.Database.URL }),
+	"THINKPIXELAG_OPA_BEARER_TOKEN":      setSecret(func(c *Config) *Secret { return &c.OPA.BearerToken }),
+	"THINKPIXELAG_VALKEY_URL":            setSecret(func(c *Config) *Secret { return &c.Valkey.URL }),
+	"THINKPIXELAG_VALKEY_CACHE_HMAC_KEY": setSecret(func(c *Config) *Secret { return &c.Valkey.CacheIntegrityKey }),
+	"THINKPIXELAG_EVIDENCE_BEARER_TOKEN": setSecret(func(c *Config) *Secret { return &c.Evidence.BearerToken }),
+}
+
+// Load applies defaults, the optional deployment file, environment, and flags
+// in that order, then validates the effective configuration.
 func Load(args []string) (Config, error) {
 	return load(args, environmentMap(os.Environ()))
 }
 
 func load(args []string, environment map[string]string) (Config, error) {
 	c := Defaults()
+	if path, set := environment[configFileEnv]; set {
+		if err := applyFile(&c, path); err != nil {
+			return Config{}, err
+		}
+	}
 	if err := applyEnvironment(&c, environment); err != nil {
 		return Config{}, err
 	}
@@ -110,8 +120,14 @@ func environmentMap(entries []string) map[string]string {
 func applyEnvironment(c *Config, environment map[string]string) error {
 	var problems []string
 	for name, value := range environment {
-		setter, known := knownEnvironment[name]
-		if !known {
+		if name == configFileEnv {
+			continue
+		}
+		setter := publicSettings[name]
+		if setter == nil {
+			setter = secretSettings[name]
+		}
+		if setter == nil {
 			if strings.HasPrefix(name, envPrefix) {
 				problems = append(problems, fmt.Sprintf("unknown environment variable %s", name))
 			}

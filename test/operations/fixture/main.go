@@ -4,10 +4,8 @@
 package main
 
 import (
-	"context"
 	"crypto"
 	"crypto/ecdsa"
-	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
@@ -25,41 +23,32 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
-	"github.com/bdobrica/ThinkPixelAG/internal/adapters/postgres"
-	"github.com/bdobrica/ThinkPixelAG/internal/artifact"
 	"github.com/bdobrica/ThinkPixelAG/internal/domain"
 	"github.com/bdobrica/ThinkPixelAG/internal/evidence"
-	"github.com/bdobrica/ThinkPixelAG/internal/policy"
-	"github.com/bdobrica/ThinkPixelAG/internal/ports"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type identity struct {
-	Tenant, ForeignTenant, Principal, ForeignPrincipal, Admin, Agent, Version, Gateway string
-	Issuer                                                                             string
-	Audience                                                                           string
-	JWKS                                                                               any
-	Gateways                                                                           []string
+	Tenant, ForeignTenant, Principal, ForeignPrincipal, Admin, Agent, Gateway string
+	Issuer                                                                    string
+	Audience                                                                  string
+	JWKS                                                                      any
+	Gateways                                                                  []string
 }
 
 func main() {
 	if len(os.Args) != 3 {
-		fmt.Fprintln(os.Stderr, "usage: fixture prepare|seed|serve|token|health DIRECTORY")
+		fmt.Fprintln(os.Stderr, "usage: fixture prepare|serve|token|health DIRECTORY")
 		os.Exit(2)
 	}
 	var err error
 	switch os.Args[1] {
 	case "prepare":
 		err = prepare(os.Args[2])
-	case "seed":
-		err = seed(os.Args[2])
 	case "serve":
 		err = serve(os.Args[2])
 	case "health":
@@ -105,7 +94,7 @@ func prepare(dir string) error {
 	if issuer == "" {
 		return errors.New("OPS_ISSUER is required")
 	}
-	i := identity{Tenant: newID(), ForeignTenant: newID(), Principal: newID(), ForeignPrincipal: newID(), Admin: newID(), Agent: newID(), Version: newID(), Gateway: newID(), Issuer: issuer}
+	i := identity{Tenant: newID(), ForeignTenant: newID(), Principal: newID(), ForeignPrincipal: newID(), Admin: newID(), Agent: newID(), Gateway: newID(), Issuer: issuer}
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		return err
@@ -265,146 +254,6 @@ func refreshCallerToken(dir string, out io.Writer) error {
 	}
 	_, err = fmt.Fprintln(out, string(token))
 	return err
-}
-
-type signatureVerifier struct{ key ed25519.PublicKey }
-
-func (v signatureVerifier) Verify(_ context.Context, s ports.Signature, d ports.SigningDigest) error {
-	if s.KeyID != "ops010-software-test-key" || s.KeyVersion != "1" || s.Algorithm != ports.SignatureEd25519 || !ed25519.Verify(v.key, d.Value, s.Value) {
-		return errors.New("invalid fixture policy signature")
-	}
-	return nil
-}
-
-type bundleValidator struct{ path string }
-
-func (v bundleValidator) Validate(ctx context.Context, b []byte) error {
-	p, err := os.ReadFile(v.path)
-	if err != nil || string(p) != string(b) {
-		return errors.New("policy bytes changed")
-	}
-	cmd := exec.CommandContext(ctx, "opa", "check", "--strict", v.path)
-	if err = cmd.Run(); err != nil {
-		return errors.New("OPA compile validation failed")
-	}
-	return nil
-}
-func seed(dir string) error {
-	i, err := load(dir)
-	if err != nil {
-		return err
-	}
-	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, os.Getenv("OPS_DATABASE_URL"))
-	if err != nil {
-		return errors.New("database configuration failed")
-	}
-	defer pool.Close()
-	now := time.Now().UTC()
-	tenants := []string{i.Tenant, i.ForeignTenant}
-	for _, tenant := range tenants {
-		if _, err = pool.Exec(ctx, `INSERT INTO tenants(id,slug,display_name,created_at,updated_at) VALUES($1,$2,$2,$3,$3) ON CONFLICT(id) DO NOTHING`, tenant, "ops010-"+tenant, now); err != nil {
-			return err
-		}
-	}
-	ids := []string{i.Principal, i.ForeignPrincipal, i.Admin}
-	ids = append(ids, i.Gateways...)
-	for _, id := range ids {
-		tenant := i.Tenant
-		kind := "WORKLOAD"
-		if id == i.ForeignPrincipal {
-			tenant = i.ForeignTenant
-		}
-		if id == i.Principal || id == i.ForeignPrincipal || id == i.Admin {
-			kind = "HUMAN"
-		}
-		if _, err = pool.Exec(ctx, `INSERT INTO principals(id,tenant_id,external_issuer,external_subject,principal_type,created_at) VALUES($1,$2,$3,$6,$4,$5) ON CONFLICT(id) DO NOTHING`, id, tenant, i.Issuer, kind, now, id); err != nil {
-			return err
-		}
-	}
-	if _, err = pool.Exec(ctx, `INSERT INTO agents(id,tenant_id,name,owner_principal_id,sponsor_principal_id,risk_class,created_at,updated_at) VALUES($1,$2,'ops010-agent',$3,$4,'MEDIUM',$5,$5) ON CONFLICT(id) DO NOTHING`, i.Agent, i.Tenant, i.Principal, i.Admin, now); err != nil {
-		return err
-	}
-	repos, err := postgres.NewRepositories(pool)
-	if err != nil {
-		return err
-	}
-	tenant, _ := domain.ParseID(i.Tenant)
-	repo, err := repos.ForTenant(tenant)
-	if err != nil {
-		return err
-	}
-	manifest, err := domain.NewAgentManifest("registry.example/ops010@sha256:"+strings.Repeat("a", 64), nil, nil, nil, nil, domain.AgentLimits{})
-	if err != nil {
-		return err
-	}
-	digest, _ := manifest.ContentDigest()
-	id, _ := domain.ParseID(i.Version)
-	agent, _ := domain.ParseID(i.Agent)
-	principal, _ := domain.ParseID(i.Principal)
-	var exists bool
-	if err = pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM agent_versions WHERE id=$1)`, i.Version).Scan(&exists); err != nil {
-		return err
-	}
-	if !exists {
-		if err = repo.RegisterAgentVersion(ctx, domain.AgentVersion{ID: id, TenantID: tenant, AgentID: agent, ContentDigest: digest, ImageDigest: "sha256:" + strings.Repeat("a", 64), Manifest: manifest, CreatedBy: principal, CreatedAt: now}, nil); err != nil {
-			return err
-		}
-		if _, err = pool.Exec(ctx, `INSERT INTO agent_version_approvals(id,tenant_id,agent_id,agent_version_id,decision,actor_principal_id,policy_decision_id,reason_code,created_at) VALUES($1,$2,$3,$4,'APPROVED',$5,$6,'registry.version.approved',$7)`, newID(), i.Tenant, i.Agent, i.Version, i.Admin, newID(), now); err != nil {
-			return err
-		}
-	}
-	for _, name := range []string{"llm_tokens", "tool_calls", "active_children", "total_children", "delegation_depth"} {
-		class, unit, aggregation := "CONSUMABLE", name, "SUM"
-		if strings.Contains(name, "children") || name == "delegation_depth" {
-			class, unit, aggregation = "STRUCTURAL", "children", "MAX"
-		}
-		if _, err = pool.Exec(ctx, `INSERT INTO resource_dimensions(id,tenant_id,name,class,unit,scale,minimum_value,maximum_value,aggregation,created_at) VALUES($1,$2,$3,$4,$5,0,0,1000000000,$6,$7) ON CONFLICT DO NOTHING`, newID(), i.Tenant, name, class, unit, aggregation, now); err != nil {
-			return err
-		}
-	}
-	body, err := os.ReadFile("policies/authorization.rego")
-	if err != nil {
-		return err
-	}
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		return err
-	}
-	tx, err := postgres.NewTransactor(pool)
-	if err != nil {
-		return err
-	}
-	fresh, _ := policy.NewFreshness(time.Minute, time.Now)
-	store, err := postgres.NewPolicyStore(pool, tx, fresh)
-	if err != nil {
-		return err
-	}
-	for _, tid := range tenants {
-		var revision int64
-		if err = pool.QueryRow(ctx, `SELECT COALESCE(max(artifact_revision),0)+1 FROM policy_bundles WHERE tenant_id=$1`, tid).Scan(&revision); err != nil {
-			return err
-		}
-		sign, digest, err := artifact.SigningDigest(artifact.PolicyBundle, policy.ContractVersion, uint64(revision), body)
-		if err != nil {
-			return err
-		}
-		t, _ := domain.ParseID(tid)
-		actor := principal
-		if tid == i.ForeignTenant {
-			actor, _ = domain.ParseID(i.ForeignPrincipal)
-		}
-		bundleID, _ := domain.NewID()
-		bundle := postgres.PolicyBundle{ID: bundleID, TenantID: t, CreatedBy: actor, Channel: "stable", Digest: digest, ContractVersion: policy.ContractVersion, ArtifactRevision: uint64(revision), Bundle: body, Signature: ed25519.Sign(priv, sign.Value), SignerKeyID: "ops010-software-test-key", SignerKeyVersion: "1", SignatureAlgorithm: ports.SignatureEd25519, CreatedAt: now}
-		if err = store.VerifyAndPersist(ctx, bundle, signatureVerifier{pub}, bundleValidator{"policies/authorization.rego"}); err != nil {
-			return err
-		}
-		if _, err = store.Activate(ctx, t, bundleID, actor, "stable", "ops010.qualification", now); err != nil {
-			return err
-		}
-	}
-	fmt.Println("Seeded isolated synthetic data and signature/compile-verified test policy; production KMS is not exercised")
-	return nil
 }
 
 func serve(dir string) error {

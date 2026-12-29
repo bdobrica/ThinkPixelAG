@@ -3,15 +3,42 @@
 ThinkPixelAG configuration is typed, validated before startup, and loaded with
 this precedence:
 
-1. safe built-in defaults;
-2. `THINKPIXELAG_*` environment variables;
-3. non-secret command-line flags.
+1. safe built-in defaults
+2. optional JSON file selected by `THINKPIXELAG_CONFIG_FILE`
+3. `THINKPIXELAG_*` environment variables
+4. non-secret command-line flags
 
-Unknown `THINKPIXELAG_*` names, unknown flags, positional arguments, invalid
-types, missing required settings, unsafe URL forms, and out-of-range durations
-are startup errors. Validation reports all independently detectable semantic
-problems together. It does not contact dependencies; readiness performs runtime
-dependency checks after startup.
+The deployment file accepts one flat JSON object, up to 1 MiB. For each
+non-secret setting in the table, remove `THINKPIXELAG_` and lowercase the
+remaining name to get its file key. Use strings for durations and endpoints,
+and either JSON scalars or their environment string equivalents for numbers
+and booleans. Restart the service to apply changes.
+
+```json
+{
+  "runtime_file": "/etc/thinkpixelag/runtime.json",
+  "http_handler_timeout": "22s",
+  "http_write_timeout": "30s",
+  "database_statement_timeout": "18s",
+  "database_lock_timeout": "8s",
+  "tool_authorization_read_ttl": "25s"
+}
+```
+
+The existing runtime JSON continues to define policy channel, admission
+ceilings and trusted-listener bindings. The deployment file selects it through
+`runtime_file`. Use a separate Secret for the cursor HMAC key and other
+credentials. Unknown or repeated file keys, environment-only settings in the
+file, unknown prefixed environment variables, unknown flags, and positional
+arguments are startup errors. Startup validates the effective setting bounds
+and required values without contacting dependencies. Readiness checks live
+dependencies after startup.
+
+Size the caller's timeout above the AG handler deadline and leave time for
+response delivery under the server write timeout. Within the handler budget,
+allow for policy evaluation, database lock waits and durable commits. An AG
+read decision still expires at the earliest applicable read TTL, caller
+deadline, worker lease expiry or Run deadline.
 
 ## Settings
 
@@ -81,9 +108,8 @@ Durations use Go syntax such as `500ms`, `5s`, or `2m`.
 
 ## Secret handling
 
-Database and Valkey URLs, cache/cursor HMAC keys, and OPA/evidence bearer tokens
-are environment-only. They are
-not flags because process argument lists are commonly visible to other tooling.
+Supply database and Valkey URLs, cache/cursor HMAC keys, and OPA/evidence bearer
+tokens through the environment.
 In Kubernetes, populate these variables through `Secret` references or workload
 identity integrations; never place values in a committed ConfigMap or manifest.
 

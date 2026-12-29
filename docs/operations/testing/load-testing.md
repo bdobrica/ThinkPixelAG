@@ -29,11 +29,13 @@ refuses to overwrite an existing identity document. Retain this directory
 securely; do not commit it or print its tokens/keys. A fresh preparation is
 needed when credentials expire.
 
-After applying migrations, `seed DIRECTORY` uses `OPS_DATABASE_URL` to provision
-synthetic principals, an approved agent version, resource dimensions, and the
-repository policy. It requires the pinned `opa` executable and verifies the
-bundle using an explicitly test-only software signing authority. This is not a
-production policy promotion path. Run seeding only in an isolated test database.
+Apply migrations with the release's migration command. Use the generated tenant,
+principal and agent IDs when provisioning the isolated deployment. For the
+supported local signing profile, follow the [operator bootstrap
+guide](../bootstrap.md) and supply the reviewed policy and agent manifest. Use
+the normal registry, approval and policy administration interfaces for
+subsequent changes. The fixture supplies identity and evidence dependencies.
+
 `serve DIRECTORY` serves HTTPS on port 8443 using `server.crt`/`server.key` and
 an authenticated evidence sink. Supply `OPS_SINK_TOKEN` through secret delivery
 and `OPS_RECEIPTS_FILE` on persistent storage. The sink fsyncs deliveries and
