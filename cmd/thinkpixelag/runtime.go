@@ -402,6 +402,7 @@ func (r *runtimeRoutes) handler(ctx context.Context, name string, tenant domain.
 		return httpserver.ToolAuthorizationHandler(application.ToolAuthorization{
 			Store: r.repositories, Policy: &measuredPolicy{base, r.metrics}, Clock: r.clock,
 			Profile: r.runtime.PolicyChannel, ActivePolicy: active,
+			ReadDecisionTTL: r.settings.ToolAuthorizationReadTTL,
 		}), nil
 	case "usage":
 		s, e := application.NewTrustedUsageService(repo, evaluator, r.clock, r.accelerator)

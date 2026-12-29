@@ -525,6 +525,7 @@ paths:
       tags: ["Gateways"]
       operationId: "authorizeToolInvocation"
       summary: "Authorize one scoped TG tool invocation"
+      description: "Allow validity is bounded by the requested duration, Run deadline and current lease. The ceiling is five seconds by default. Deployments can configure the ceiling up to thirty seconds for requests with risk read and side_effect false. All other requests retain the five-second ceiling."
       security: [{"workloadMTLS": []}]
       parameters: [{"name": "X-Request-ID", "in": "header", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 512}}]
       requestBody:

@@ -40,8 +40,9 @@ VALUES($1,$2,'test:mtls',$3,'WORKLOAD',$4)`, id.String(), target.TenantID.String
 		allow := true
 		if in.Action == "tools.authorize" {
 			resources, ok := in.Resource.Attributes["resource_projection"].([]string)
+			tool := in.Resource.Attributes["tool_id"]
 			allow = ok && len(resources) == 1 && resources[0] == `repository:"example/project"` &&
-				in.Resource.Attributes["tool_id"] == "github.pull.comment"
+				(tool == "github.pull.comment" || tool == "github.pull.get")
 		}
 		return policy.Result{Decision: policy.Decision{DecisionID: in.DecisionID, Allow: allow}, Metadata: policy.Metadata{PolicyDigest: digest, PolicyVersion: 1}}, nil
 	})
@@ -116,6 +117,36 @@ VALUES($1,$2,'test:mtls',$3,'WORKLOAD',$4)`, id.String(), target.TenantID.String
 	allowed, err := tg.Authorize(ctx, invocation)
 	if err != nil || !allowed.Allow || allowed.Reason != "allowed" {
 		t.Fatalf("tool decision = %+v, error = %v", allowed, err)
+	}
+	read := invocation
+	read.ToolID, read.Operation, read.Actions = "github.pull.get", "pull.get", []string{"pull.get"}
+	read.Risk, read.SideEffect, read.Deadline = "read", "false", 30*time.Second
+	write := invocation
+	write.Risk, write.SideEffect, write.Deadline = "bounded_write", "true", 30*time.Second
+	declaredSideEffect := read
+	declaredSideEffect.SideEffect = "true"
+	for _, test := range []struct {
+		name          string
+		invocation    application.ToolAuthorizationRequest
+		configuredTTL time.Duration
+		expectedTTL   time.Duration
+	}{
+		{"default read", read, 0, 5 * time.Second},
+		{"configured read", read, 25 * time.Second, 25 * time.Second},
+		{"configured write", write, 25 * time.Second, 5 * time.Second},
+		{"read with declared side effect", declaredSideEffect, 25 * time.Second, 5 * time.Second},
+		{"short caller deadline", invocation, 25 * time.Second, time.Second},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			authorizer := tg
+			authorizer.ReadDecisionTTL = test.configuredTTL
+			request := test.invocation
+			request.RequestID = mustNewRepositoryID(t).String()
+			decision, err := authorizer.Authorize(ctx, request)
+			if err != nil || !decision.Allow || decision.ExpiresAt.Sub(decision.IssuedAt) != test.expectedTTL {
+				t.Fatalf("tool decision = %+v, want TTL %s, error = %v", decision, test.expectedTTL, err)
+			}
+		})
 	}
 	denied := invocation
 	denied.Resources = []string{`repository:"example/elsewhere"`}

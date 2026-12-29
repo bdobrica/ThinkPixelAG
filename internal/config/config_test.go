@@ -77,6 +77,23 @@ func TestLoadOIDCTrustBounds(t *testing.T) {
 	}
 }
 
+func TestLoadToolAuthorizationReadTTL(t *testing.T) {
+	t.Parallel()
+	environment := validEnvironment()
+	c, err := load(nil, environment)
+	if err != nil || c.ToolAuthorizationReadTTL != 5*time.Second {
+		t.Fatalf("default read decision TTL = %s, error = %v", c.ToolAuthorizationReadTTL, err)
+	}
+	environment["THINKPIXELAG_TOOL_AUTHORIZATION_READ_TTL"] = "25s"
+	c, err = load(nil, environment)
+	if err != nil || c.ToolAuthorizationReadTTL != 25*time.Second {
+		t.Fatalf("configured read decision TTL = %s, error = %v", c.ToolAuthorizationReadTTL, err)
+	}
+	if _, err := load([]string{"--tool-authorization-read-ttl=31s"}, environment); err == nil || !strings.Contains(err.Error(), "tool authorization read TTL") {
+		t.Fatalf("out-of-range read decision TTL error = %v", err)
+	}
+}
+
 func TestValidateRejectsUnsafeOIDCTrustConfiguration(t *testing.T) {
 	t.Parallel()
 	c := Defaults()

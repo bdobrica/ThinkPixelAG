@@ -55,6 +55,8 @@ type Config struct {
 	OIDC        OIDCConfig
 	Signing     SigningConfig
 	Evidence    EvidenceConfig
+
+	ToolAuthorizationReadTTL time.Duration
 }
 
 type HTTPConfig struct {
@@ -147,7 +149,8 @@ type EvidenceConfig struct {
 // settings intentionally remain empty and are rejected by Validate.
 func Defaults() Config {
 	return Config{
-		Environment: EnvironmentLocal,
+		Environment:              EnvironmentLocal,
+		ToolAuthorizationReadTTL: 5 * time.Second,
 		HTTP: HTTPConfig{
 			Address:           ":8080",
 			MaxHeaderBytes:    1 << 20,
@@ -195,11 +198,12 @@ func Defaults() Config {
 }
 
 type safeConfig struct {
-	RuntimeFile         string      `json:"runtime_file"`
-	CursorKeyConfigured bool        `json:"cursor_key_configured"`
-	Environment         Environment `json:"environment"`
-	HTTP                HTTPConfig  `json:"http"`
-	Database            struct {
+	RuntimeFile              string        `json:"runtime_file"`
+	CursorKeyConfigured      bool          `json:"cursor_key_configured"`
+	Environment              Environment   `json:"environment"`
+	ToolAuthorizationReadTTL time.Duration `json:"tool_authorization_read_ttl"`
+	HTTP                     HTTPConfig    `json:"http"`
+	Database                 struct {
 		URLConfigured         bool          `json:"url_configured"`
 		ConnectTimeout        time.Duration `json:"connect_timeout"`
 		HealthTimeout         time.Duration `json:"health_timeout"`
@@ -241,6 +245,7 @@ func (c Config) safe() safeConfig {
 	out.Environment = c.Environment
 	out.RuntimeFile = c.RuntimeFile
 	out.CursorKeyConfigured = c.CursorKey.IsSet()
+	out.ToolAuthorizationReadTTL = c.ToolAuthorizationReadTTL
 	out.HTTP = c.HTTP
 	out.Database.URLConfigured = c.Database.URL.IsSet()
 	out.Database.ConnectTimeout = c.Database.ConnectTimeout

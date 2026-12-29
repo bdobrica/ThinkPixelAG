@@ -17,6 +17,7 @@ var knownEnvironment = map[string]func(*Config, string) error{
 	"THINKPIXELAG_RUNTIME_FILE":                      setString(func(c *Config) *string { return &c.RuntimeFile }),
 	"THINKPIXELAG_CURSOR_HMAC_KEY":                   setSecret(func(c *Config) *Secret { return &c.CursorKey }),
 	"THINKPIXELAG_ENVIRONMENT":                       setEnvironment,
+	"THINKPIXELAG_TOOL_AUTHORIZATION_READ_TTL":       setDuration(func(c *Config) *time.Duration { return &c.ToolAuthorizationReadTTL }),
 	"THINKPIXELAG_HTTP_ADDRESS":                      setString(func(c *Config) *string { return &c.HTTP.Address }),
 	"THINKPIXELAG_HTTP_MAX_HEADER_BYTES":             setInt(func(c *Config) *int { return &c.HTTP.MaxHeaderBytes }),
 	"THINKPIXELAG_HTTP_MAX_BODY_BYTES":               setInt64(func(c *Config) *int64 { return &c.HTTP.MaxBodyBytes }),
@@ -137,6 +138,7 @@ func applyFlags(c *Config, args []string) error {
 	fs.DurationVar(&c.HTTP.ReadHeaderTimeout, "http-read-header-timeout", c.HTTP.ReadHeaderTimeout, "HTTP header read timeout")
 	fs.DurationVar(&c.HTTP.ReadTimeout, "http-read-timeout", c.HTTP.ReadTimeout, "HTTP request read timeout")
 	fs.DurationVar(&c.HTTP.HandlerTimeout, "http-handler-timeout", c.HTTP.HandlerTimeout, "HTTP handler deadline")
+	fs.DurationVar(&c.ToolAuthorizationReadTTL, "tool-authorization-read-ttl", c.ToolAuthorizationReadTTL, "maximum trusted read-only tool decision validity")
 	fs.DurationVar(&c.HTTP.WriteTimeout, "http-write-timeout", c.HTTP.WriteTimeout, "HTTP response write timeout")
 	fs.DurationVar(&c.HTTP.IdleTimeout, "http-idle-timeout", c.HTTP.IdleTimeout, "HTTP idle timeout")
 	fs.DurationVar(&c.HTTP.ShutdownTimeout, "http-shutdown-timeout", c.HTTP.ShutdownTimeout, "graceful shutdown timeout")

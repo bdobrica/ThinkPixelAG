@@ -42,6 +42,9 @@ func (c Config) Validate() error {
 	if err := validateAddress(c.HTTP.Address); err != nil {
 		problems = append(problems, "http address: "+err.Error())
 	}
+	if c.ToolAuthorizationReadTTL < time.Millisecond || c.ToolAuthorizationReadTTL > 30*time.Second {
+		problems = append(problems, "tool authorization read TTL must be from 1ms through 30s")
+	}
 	for name, value := range map[string]time.Duration{
 		"http read header timeout":   c.HTTP.ReadHeaderTimeout,
 		"http read timeout":          c.HTTP.ReadTimeout,

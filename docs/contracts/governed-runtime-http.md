@@ -57,9 +57,14 @@ digests. A policy that checks `argument_profile` uses the TG invocation's
 normalized wire value, currently `tg-cjson-v1`. The TG catalog exposes the
 canonicalizer as `jcs-v1`. AG checks that the Run is `RUNNING` with a current
 lease and unexpired deadline. It rechecks Run, policy and revocation authority
-after OPA before returning an allow. The decision is scoped to the requested
-actions and resources and expires within five seconds, bounded by the requested
-duration, the lease expiry and the Run deadline.
+after OPA before returning an allow. AG scopes the decision to the requested
+actions and resources and bounds its expiry by the requested duration, lease
+expiry and Run deadline. The default validity ceiling is five seconds. A
+deployment can configure a ceiling from one millisecond through thirty
+seconds for trusted TG requests with `risk=read` and `side_effect=false`.
+All other requests retain the five-second ceiling. The [configuration
+reference](../configuration.md#settings) lists the read TTL setting separately
+from the HTTP, database and OPA timeouts.
 
 The baseline denies tools. In the tenant's reviewed policy module, a rule
 for a specific commenter can use this shape. Substitute the deployment's

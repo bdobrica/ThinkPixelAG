@@ -27,6 +27,7 @@ dependency checks after startup.
 | `THINKPIXELAG_HTTP_WRITE_TIMEOUT` | `--http-write-timeout` | `30s` | greater than zero, at most `5m` |
 | `THINKPIXELAG_HTTP_IDLE_TIMEOUT` | `--http-idle-timeout` | `1m` | greater than zero, at most `5m` |
 | `THINKPIXELAG_HTTP_SHUTDOWN_TIMEOUT` | `--http-shutdown-timeout` | `20s` | greater than zero, at most `5m` |
+| `THINKPIXELAG_TOOL_AUTHORIZATION_READ_TTL` | `--tool-authorization-read-ttl` | `5s` | from `1ms` through `30s` for a trusted TG request with `risk=read` and `side_effect=false` |
 | `THINKPIXELAG_DATABASE_URL` | none | none | required; `postgres://` or `postgresql://` |
 | `THINKPIXELAG_DATABASE_CONNECT_TIMEOUT` | `--database-connect-timeout` | `5s` | greater than zero, at most `5m` |
 | `THINKPIXELAG_DATABASE_HEALTH_TIMEOUT` | `--database-health-timeout` | `2s` | dependency probe deadline |

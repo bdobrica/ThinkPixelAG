@@ -20,11 +20,12 @@ type ToolAuthorizationStore interface {
 }
 
 type ToolAuthorization struct {
-	Store        ToolAuthorizationStore
-	Policy       policy.Evaluator
-	Clock        domain.Clock
-	Profile      string
-	ActivePolicy func() (string, int64, bool)
+	Store           ToolAuthorizationStore
+	Policy          policy.Evaluator
+	Clock           domain.Clock
+	Profile         string
+	ActivePolicy    func() (string, int64, bool)
+	ReadDecisionTTL time.Duration
 }
 
 type ToolAuthorizationRequest struct {
@@ -92,9 +93,13 @@ func (s ToolAuthorization) Authorize(ctx context.Context, c ToolAuthorizationReq
 	in.SecurityState.TenantPolicyEpoch = snapshot.Epochs.TenantPolicy
 	in.SecurityState.TenantRevocationEpoch = snapshot.Epochs.TenantRevocation
 	in.SecurityState.AgentRevocationEpoch = snapshot.Epochs.AgentRevocation
+	ttl := 5 * time.Second
+	if c.Risk == "read" && c.SideEffect == "false" && s.ReadDecisionTTL > 0 {
+		ttl = s.ReadDecisionTTL
+	}
 	out := ToolAuthorizationDecision{
 		ID: in.DecisionID, PolicyID: digest, PolicyVersion: c.PolicyVersion, IssuedAt: now,
-		ExpiresAt: now.Add(min(c.Deadline, 5*time.Second)), Epoch: snapshot.Epochs.Security,
+		ExpiresAt: now.Add(min(c.Deadline, ttl)), Epoch: snapshot.Epochs.Security,
 		Checkpoint: fmt.Sprintf("ag:v1:%d:%d:%d:%d", snapshot.Sequence, snapshot.Epochs.Security, snapshot.Epochs.TenantPolicy, snapshot.Epochs.TenantRevocation),
 	}
 

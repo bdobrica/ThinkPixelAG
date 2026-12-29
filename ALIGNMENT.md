@@ -29,7 +29,7 @@ ThinkPixelAG is the **agent governance and lifecycle control plane**. It owns du
 |---|---|
 | **ThinkPixelAR** | Admit Runs and supply immutable grants through the [targeted worker HTTP seam](docs/contracts/governed-runtime-http.md#ar-worker). AR enforces locally within that authority. |
 | **ThinkPixelMP** | Resolve/validate exact qualified artifact digests when binding agent implementations, Skills, or related artifacts. MP qualification is an input to governance, not a replacement for it. |
-| **ThinkPixelTG** | Evaluate live operation-specific policy at the [tool authorization seam](docs/contracts/governed-runtime-http.md#tg-tool-authorization). TG enforces the decision and owns side effects. |
+| **ThinkPixelTG** | Evaluate live operation-specific policy at the [tool authorization seam](docs/contracts/governed-runtime-http.md#tg-tool-authorization). AG bounds read decision validity by operator configuration, the request, and the live Run and lease. TG enforces the decision and owns side effects. |
 | **ThinkPixelMEM** | Issue/validate memory authority such as MemoryGrants and policy context; do not store MEM's learned state in AG. |
 | **ThinkPixelWS** | Authorize Workspace/Run relationships and access where required without treating Workspace membership as authority by itself. |
 | **ThinkPixelLLMGW** | Supply/propagate governed model eligibility/budget context where contracts require it; LLMGW owns provider routing, credentials, and model-call accounting. |
