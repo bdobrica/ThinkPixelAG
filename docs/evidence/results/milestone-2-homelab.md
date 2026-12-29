@@ -388,3 +388,105 @@ does not provide. The earlier comment was preserved and never replayed.
 AG restored the original five-minute PostgreSQL checkpoint interval and
 verified synchronous commits, `fsync`, and full-page writes. Read-only
 activation `17` remained active after both Runs were terminal.
+
+## Closure rerun after the key-mint timeout fix
+
+AR host `717ccbb` separated the LLMGW key-mint response deadline from the
+other admin requests. Its test accepted an 11-second acknowledgement with one
+request and still honored a shorter caller deadline. A live scoped key was
+minted and revoked, then received HTTP 401. AG kept the approved guest and
+five-minute Run deadline. The operator completed another PostgreSQL checkpoint
+before the timed pair with synchronous commits, `fsync`, and full-page writes
+enabled.
+
+The operator authorized a distinct closure canary. The first claim committed
+but AR lost the response before creating an Execution. AG cancelled that
+expired Run. AR verified the Session remained `READY` with no Executions, and
+TG verified zero closure comments and an unclaimed relay reservation. A
+separate worker-only probe completed through claim, start, four renewals and
+completion. Each worker response was under 134 ms.
+
+AG admitted write Run `01a2c1c7-c1e4-7034-944b-410b989b4a84` under policy
+version `18` for AR's ready Session. AG activated exact-write version
+`19`, digest `sha256:b6d9708e3c17e1e1313faa237e4be7f9b769fce3c326ba4581b3c0bb6983f7d4`.
+TG invocation `01a2c1c9-10bb-7e0a-8469-7e0be3b089e1` matched AG allow
+`01a2c1c9-203e-7e0a-b846-69f9cfe0b739` and the durable outbox. GitHub returned
+201, request `C4CA:17AE:17E4109E:2482B653:6B33A83D`. An independent query
+confirmed one exact [closure comment](https://github.com/bdobrica/thinkpixel-tg-demo-scratch-20261229/pull/1#issuecomment-8185565297).
+AG recorded `COMPLETED` at `12:32:10.526582Z` and activated signed read-only
+version `20`, digest
+`sha256:894504e920c6a999d64ab856313288542e44b6312d94db2101c41d0cdeca65d1`.
+
+AR completed Execution `01a2c1c8-5bdf-75d7-b415-d9c4b6c6c894` in Session
+`01a2c1c2-4b95-7e23-8c00-f361f27fb189`. Codex reported `post_tool` and the
+marker `MAPLE-BRIDGE-4832` in a multiline response. AR saved signed
+checkpoint `01a2c1c9-6328-783b-979f-7dbbca927a7b` for Codex thread
+`01a2c1c8-f13b-7500-a244-1bda2d6dada0`. AR released sandbox
+`01a2c1c8-5feb-70ef-8342-7a1c4830f1d1`. An independent Kubernetes query
+confirmed that original Kata Pod `e864618f-d0ef-4f8a-a8f2-0725bdaabb4d` was
+absent before the next admission.
+
+The normal offline restore verified the signed workspace and thread, removed
+the restore probe, and returned the same Session to `IDLE` version `7`. TG
+disarmed the one-write relay and verified the read path. AG then admitted Run
+`01a2c1cb-b53b-756b-8653-31955bcc3c06` under signed read-only version `20`.
+
+AR started Execution `01a2c1cc-2ac8-7cf5-8554-01a35c808e29` as generation
+`2` of the same Session. It used the restored Codex thread on replacement
+Kata Pod `eabcec2d-fd8f-4d68-9035-eda67802933f`, with sandbox
+`01a2c1cc-2d66-7b75-99b8-a475c8437b1f`. An independent live file check
+matched the checkpoint workspace SHA-256
+`28830b24aa7d212fa2ba0aabd77ff693f1cdd654df7af3be39bc8145902b4d79`.
+Codex recalled the prior successful comment and the unsupplied marker
+`MAPLE-BRIDGE-4832` in a multiline response. B recorded three live LLMGW
+responses, 28,575 input tokens and 250 output tokens. AR reported
+`SUCCEEDED`. AG recorded `run.completed` event
+`01a2c1cd-108f-72bc-995e-33cfb55cd546` at `12:36:11.535950Z`.
+
+The optional GET during B returned a transport error. TG acquired invocation
+`01a2c1cc-d528-7bef-b771-403c94308276` and AG had no decision for that
+invocation. The earlier v10 run records a successful native GET.
+
+Both closure sandboxes were released and Kubernetes confirmed both exact Pod
+UIDs absent. AR revoked both execution-scoped LLMGW keys. With no active AG
+Runs, the operator restored PostgreSQL's five-minute default checkpoint
+interval and checked that `fsync`, `full_page_writes`, and
+`synchronous_commit` were enabled. AG, OPA, identity, TG, and both
+PostgreSQL StatefulSets were Ready.
+
+Use the [AG deployment instructions](../../../deploy/README.md) to install
+the services. The companion repositories document the AR launcher and TG
+setup in `ThinkPixelAR/cmd/thinkpixelar/README.md#governed-demo` and
+`ThinkPixelTG/docs/homelab-deployment-evidence.md`. Follow the
+[governed HTTP contract](../../contracts/governed-runtime-http.md) to admit
+the first Run after AR and TG are ready. Activate a rule scoped to its exact
+Run and authorized comment body, and pass the Run ID to AR. After signed
+checkpoint validation and deletion of the first sandbox, restore the Session
+offline, activate read-only policy, and admit a second Run for that Session
+using the same approved agent version.
+
+### Supplemental GitHub read
+
+A fresh read-only v20 Run `01a2c1d0-7ba7-7b93-9fe1-3f5b57a1bcc4` tested
+the compiled `github.pull.get@1.0.0` from native Codex on Kata. TG
+invocation `01a2c1d1-d263-7e19-9b38-c42fe9f5fbf9` matched AG allow
+`01a2c1d1-e476-76cc-a67f-6967bf639015` and the durable outbox. The AG
+authorization response was HTTP 200 in 68 ms. GitHub returned HTTP 200
+for PR object `6115648769`, request
+`C4D8:17AE:1800AEF1:24AE668F:6B33AA7B`. Codex saw a transport error
+after roughly nine seconds. AG and AR completed the Run, AR revoked the model
+key, and the sandbox and Pod were removed.
+
+A separate operator probe used the Streamable HTTP endpoint directly under
+read-only Run `01a2c1d3-6f6c-72e3-ae17-11f15c327cb9`. It returned
+`service_unavailable` within the existing server deadline and made no
+provider request. AG recorded allow
+`01a2c1d4-11ea-7131-b079-39d6af05c4f8` for TG invocation
+`01a2c1d4-0281-7330-826b-3a58eae5df7f`. The client-facing AG HTTP request
+ended with 503 after 4.984 seconds. The operator cancelled the disposable
+Run through the AG caller API after its worker lease expired.
+
+TG removed the temporary relay, scoped credential and per-Run resources.
+An independent GitHub query after cleanup confirmed one closure canary
+(`8185565297`) and one earlier continuation canary (`8185104789`). AG
+retained signed read-only activation `20`.
