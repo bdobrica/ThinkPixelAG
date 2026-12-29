@@ -7,6 +7,10 @@ objective to an AR worker. This proposal follows [ADR-0005](../adr/0005-service-
 and [platform composition](../architecture/platform-composition.md), without
 changing ownership or the [qualification deferrals](../adr/0012-integration-rc-qualification-deferrals.md).
 
+The [governed runtime HTTP contract](governed-runtime-http.md) documents the
+implemented direct claim and TG authorization milestone. The dispatch proposal
+below covers a separate task-delivery design.
+
 ## One bounded integration
 
 Start with one configured AR adapter, one existing harness (Codex), one root
@@ -35,8 +39,7 @@ There is no implied `/workers` route or direct harness-to-AR credential exchange
 | Trusted usage and settlement | Published `POST /v1/trusted/runs/{run_id}/usage` and `POST /v1/trusted/reservations/{reservation_id}/settle`; exact resource units and replay semantics | **TG/LLMGW and applicable trusted runtime meter:** implement authenticated producers against these existing APIs, durable retry and stable source identities. **AG:** use existing accounting/reconciliation. Specify attempt/operation correlation and completion-versus-late-usage ordering. Harness self-reports are not trusted usage. |
 
 The normative [OpenAPI](../../api/openapi/thinkpixelag.yaml) is the source for
-implemented routes. Trusted lifecycle role names alone do not mean claim or
-completion handlers are published. No component reads another's database or
+implemented routes, including direct claim and fenced completion. No component reads another's database or
 imports its private implementation types. Existing mTLS service bindings and
 closed roles apply; any new authority decision needs an ADR and compatibility
 review before code is merged.

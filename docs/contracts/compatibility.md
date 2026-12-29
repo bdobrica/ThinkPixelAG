@@ -101,3 +101,14 @@ byte-identical. Migrations 019–023 add the protections and managed state above
 apply them explicitly before starting the candidate. This packaging change adds
 no further API or database migration. Console/runtime updates are independent
 of AG authority; rolling back its image only loses transient UI sessions.
+
+
+## Governed runtime HTTP additions
+
+The worker and TG authorization routes add operations and schemas to OpenAPI.
+Existing operations and schema definitions retain their contracts. Workload
+identity v1 adds one recognized role, `trusted-tool-authorizer`. Existing
+certificate bindings remain valid. Policy input/output retain their wire
+version. Existing bundles can continue serving established actions and deny
+the added actions until a reviewed revision is activated. The new HTTP routes
+use existing durable Run, envelope, event, replay and audit storage.

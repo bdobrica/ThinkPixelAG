@@ -27,9 +27,9 @@ ThinkPixelAG is the **agent governance and lifecycle control plane**. It owns du
 
 | Peer | Boundary |
 |---|---|
-| **ThinkPixelAR** | Admit Runs and supply immutable governed context/resource envelopes/revocation state. AR enforces locally but cannot enlarge AG authority. |
+| **ThinkPixelAR** | Admit Runs and supply immutable grants through the [targeted worker HTTP seam](docs/contracts/governed-runtime-http.md#ar-worker). AR enforces locally within that authority. |
 | **ThinkPixelMP** | Resolve/validate exact qualified artifact digests when binding agent implementations, Skills, or related artifacts. MP qualification is an input to governance, not a replacement for it. |
-| **ThinkPixelTG** | Answer operation-specific authorization and approval requests; consume trusted metering/evidence from TG. |
+| **ThinkPixelTG** | Evaluate live operation-specific policy at the [tool authorization seam](docs/contracts/governed-runtime-http.md#tg-tool-authorization). TG enforces the decision and owns side effects. |
 | **ThinkPixelMEM** | Issue/validate memory authority such as MemoryGrants and policy context; do not store MEM's learned state in AG. |
 | **ThinkPixelWS** | Authorize Workspace/Run relationships and access where required without treating Workspace membership as authority by itself. |
 | **ThinkPixelLLMGW** | Supply/propagate governed model eligibility/budget context where contracts require it; LLMGW owns provider routing, credentials, and model-call accounting. |
@@ -94,5 +94,4 @@ recovery. The CLI uses deployment credentials; no recovery endpoint or standing
 role is exposed. Dynamic harness discovery is implemented through the versioned
 [guidance contract](docs/contracts/harness-guidance.md). The optional console now
 implements caller-authenticated read, policy and configuration workflows through
-AG APIs, with no database/signing/peer-administration access. Full runtime execution
-handoff remains pending.
+AG APIs, with no database/signing/peer-administration access. The targeted worker and tool authorization seams support direct Run handoff with caller-supplied Run IDs.

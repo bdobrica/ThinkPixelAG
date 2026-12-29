@@ -18,7 +18,8 @@ The distinction matters when deciding what can be used today.
 | Read, signal, cancel and stream Run events | Implemented under `/v1/runs/{run_id}` |
 | Trusted usage, settlement and revocation distribution | Implemented through the separate mTLS listener and versioned contracts |
 | Register/provision arbitrary tenants, agents and policies through an operator-facing installer/API | Implemented in the source local profile: [protected bootstrap](bootstrap.md) and authenticated registry/policy APIs |
-| Attach an existing harness and drive execution/completion through a complete AG-facing adapter | Not yet implemented as a complete integration; internal lease services are not a published worker API |
+| Claim and operate a caller-admitted Run from AR | Implemented on the trusted listener. The caller passes the admitted Run ID to AR. [Worker contract](../contracts/governed-runtime-http.md#ar-worker) |
+| Authorize a TG tool operation for an active Run | Implemented on the trusted listener using TG's authorization profile and the active AG policy. [Tool authorization contract](../contracts/governed-runtime-http.md#tg-tool-authorization) |
 | Obtain dynamic platform capabilities/instructions for a harness | Implemented in source: [v1 discovery](../contracts/harness-guidance.md) and [installed helper](../../integrations/harness/README.md) |
 
 An `ADMITTED` Run is not proof that a harness was launched, constrained, metered
@@ -36,8 +37,7 @@ admission/read/cancel path rather than claim that the full platform is connected
 3. Read the current projection and subscribe to Run events as needed. Preserve
    event cursors and handle gap/reconciliation responses according to the contract.
 4. Use the separate cancellation endpoint and current state version to request
-   cancellation. Do not invent an execution-completion call that this RC does
-   not publish.
+   cancellation. AR reports completion with its worker lease.
 
 The [quick start](../quickstart.md) supplies real commands and credentials for
 an installed service. [Run examples](../api/run-lifecycle.md) cover signals and

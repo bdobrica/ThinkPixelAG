@@ -183,3 +183,26 @@ test_partial_caller_constraints_preserve_other_authority if {
     d.allow
     d.resolved_constraints == {"max_llm_tokens": 100, "max_tool_calls": 3, "max_execution_time_seconds": 300}
 }
+
+test_worker_start_and_fail_have_workload_scope if {
+    every action in ["runs.start", "runs.fail"] {
+        permit := authorization.decision with input as object.union(base, {
+            "action": action,
+            "subject": {"tenant_id": "t", "principal_type": "workload", "roles": ["trusted-workload"]},
+        })
+        permit.allow
+        denied := authorization.decision with input as object.union(base, {
+            "action": action,
+            "subject": {"tenant_id": "t", "principal_type": "workload", "roles": ["trusted-tool-authorizer"]},
+        })
+        not denied.allow
+    }
+}
+
+test_tool_authorization_requires_explicit_tenant_policy if {
+    decision := authorization.decision with input as object.union(base, {
+        "action": "tools.authorize",
+        "subject": {"tenant_id": "t", "principal_type": "workload", "roles": ["trusted-tool-authorizer"]},
+    })
+    not decision.allow
+}

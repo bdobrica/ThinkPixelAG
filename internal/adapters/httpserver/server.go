@@ -89,6 +89,8 @@ type Dependencies struct {
 	RunCancellation        http.Handler
 	RunEvents              http.Handler
 	TrustedUsage           http.Handler
+	GovernedWorker         http.Handler
+	ToolAuthorization      http.Handler
 	ResourceExtension      http.Handler
 	ResourceSettlement     http.Handler
 	Revocations            http.Handler
@@ -219,6 +221,14 @@ func newHandler(httpConfig config.HTTPConfig, dependencies Dependencies, readine
 	}
 	if dependencies.RunEvents != nil {
 		mount("GET /v1/runs/{run_id}/events", dependencies.RunEvents)
+	}
+	if dependencies.GovernedWorker != nil {
+		for _, action := range []string{"claim", "heartbeat", "start", "complete", "fail"} {
+			mount("POST /v1/trusted/runs/{run_id}/worker/"+action, dependencies.GovernedWorker)
+		}
+	}
+	if dependencies.ToolAuthorization != nil {
+		mount("POST /v1/trusted/tools/authorize", dependencies.ToolAuthorization)
 	}
 	if dependencies.TrustedUsage != nil {
 		mount("POST /v1/trusted/runs/{run_id}/usage", dependencies.TrustedUsage)

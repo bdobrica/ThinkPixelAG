@@ -37,7 +37,8 @@ and required authoritative freshness. Roles are non-hierarchical:
 |---|---|---|
 | usage ingestion | `resources.meter` | `trusted-meter` |
 | reservation settlement | `resources.settle` | `trusted-settler` |
-| run claim/heartbeat/completion | corresponding run action | `trusted-workload` |
+| Run claim, heartbeat, start, complete and fail | corresponding Run action | `trusted-workload` |
+| TG tool authorization | `tools.authorize` | `trusted-tool-authorizer` |
 | revocation stream/reconcile | `revocations.reconcile` | `trusted-gateway` |
 
 Tenant and resource IDs are re-bound after authentication. Service roles can

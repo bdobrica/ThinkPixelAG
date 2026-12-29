@@ -24,7 +24,7 @@
             "minItems": 1,
             "maxItems": 4,
             "uniqueItems": true,
-            "items": {"enum": ["trusted-workload", "trusted-meter", "trusted-settler", "trusted-gateway"]}
+            "items": {"enum": ["trusted-workload", "trusted-tool-authorizer", "trusted-meter", "trusted-settler", "trusted-gateway"]}
           }
         }
       }

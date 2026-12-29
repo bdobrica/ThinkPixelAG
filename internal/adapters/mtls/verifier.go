@@ -75,7 +75,7 @@ func chainContainsLeaf(chains [][]*x509.Certificate, leaf *x509.Certificate) boo
 
 func allowedRole(role string) bool {
 	switch role {
-	case "trusted-workload", "trusted-meter", "trusted-settler", "trusted-gateway":
+	case "trusted-workload", "trusted-tool-authorizer", "trusted-meter", "trusted-settler", "trusted-gateway":
 		return true
 	default:
 		return false

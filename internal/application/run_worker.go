@@ -64,13 +64,20 @@ func (service *RunWorkerService) Heartbeat(ctx context.Context, lease domain.Run
 	if err != nil {
 		return domain.RunLease{}, domain.WrapError(domain.CodeInternal, "worker clock is invalid", err)
 	}
+	return service.heartbeatAt(ctx, lease, now, now.Add(service.leaseDuration))
+}
+
+func (service *RunWorkerService) heartbeatAt(ctx context.Context, lease domain.RunLease, now, expires time.Time) (domain.RunLease, error) {
 	if !lease.ActiveAt(now) {
 		return domain.RunLease{}, domain.NewError(domain.CodeConflict, "run lease is stale")
 	}
-	if err = service.checkWorkerRevocations(ctx, lease.TenantID, lease.WorkerID, lease.RunID, now); err != nil {
+	if err := service.checkWorkerRevocations(ctx, lease.TenantID, lease.WorkerID, lease.RunID, now); err != nil {
 		return domain.RunLease{}, err
 	}
-	return service.repository.HeartbeatRun(ctx, lease, now, now.Add(service.leaseDuration))
+	if !expires.After(lease.ExpiresAt) {
+		return lease, nil
+	}
+	return service.repository.HeartbeatRun(ctx, lease, now, expires)
 }
 
 func (service *RunWorkerService) Operate(ctx context.Context, lease domain.RunLease, operation domain.WorkerRunOperation) (domain.Run, error) {

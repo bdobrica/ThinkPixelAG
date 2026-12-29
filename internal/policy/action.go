@@ -23,12 +23,12 @@ func ClassifyAction(action, agentRisk string) ActionRisk {
 		return ActionRiskSensitiveRead
 	case "runs.signal", "runs.cancel":
 		return ActionRiskNormalWrite
-	case "runs.create", "runs.claim", "runs.heartbeat", "runs.complete":
+	case "runs.create", "runs.claim", "runs.heartbeat", "runs.start", "runs.complete", "runs.fail":
 		if risk := strings.ToLower(strings.TrimSpace(agentRisk)); risk == "low" || risk == "medium" {
 			return ActionRiskNormalWrite
 		}
 		return ActionRiskPrivilegedWrite
-	case "resources.meter", "resources.settle", "resources.extend",
+	case "tools.authorize", "resources.meter", "resources.settle", "resources.extend",
 		"agents.manage", "versions.approve", "versions.pin", "versions.rollback",
 		"policies.manage", "policies.activate", "role_mappings.manage", "integrations.manage",
 		"revocations.manage", "revocations.create", "revocations.lift", "revocations.reconcile":

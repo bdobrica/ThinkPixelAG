@@ -142,6 +142,19 @@ func TestRunAdmissionCommitsCompleteAggregateAndRollsBackAtomically(t *testing.T
 		evidence := ports.RunAdmissionEvidence{EventID: mustNewRepositoryID(t), AuditID: mustNewRepositoryID(t), OutboxID: mustNewRepositoryID(t), RequestID: mustNewRepositoryID(t), ReasonCodes: []string{"agent.invoke.allowed"}}
 		return admission, resolution, evidence
 	}
+	t.Run("governed worker and tool seams", func(t *testing.T) {
+		other, otherResolution, otherEvidence := makeAdmission()
+		if err := repository.AdmitRun(ctx, other, otherResolution, otherEvidence); err != nil {
+			t.Fatal(err)
+		}
+		target, targetResolution, targetEvidence := makeAdmission()
+		deadline := now.Add(90 * time.Second)
+		target.DeadlineAt = &deadline
+		if err := repository.AdmitRun(ctx, target, targetResolution, targetEvidence); err != nil {
+			t.Fatal(err)
+		}
+		testGovernedRuntimeSeams(t, pool, repositories, target, other, now)
+	})
 	admission, resolution, evidence := makeAdmission()
 	if err := repository.AdmitRun(ctx, admission, resolution, evidence); err != nil {
 		t.Fatal(err)

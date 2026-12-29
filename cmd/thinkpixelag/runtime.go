@@ -181,6 +181,8 @@ type runtimeRoutes struct {
 
 func (r *runtimeRoutes) mount(d *httpserver.Dependencies, trusted bool) {
 	if trusted {
+		d.GovernedWorker = r.route("worker", true)
+		d.ToolAuthorization = r.route("tool-authorization", true)
 		d.TrustedUsage = r.route("usage", true)
 		d.ResourceSettlement = r.route("settlement", true)
 		d.RevocationDistribution = r.route("distribution", true)
@@ -394,6 +396,13 @@ func (r *runtimeRoutes) handler(ctx context.Context, name string, tenant domain.
 			return nil, e
 		}
 		return httpserver.RevocationHandler(r.verifier, s, httpserver.RevocationHTTPConfig{SecurityState: live})
+	case "worker":
+		return httpserver.GovernedWorkerHandler(application.GovernedWorker{Store: r.repositories, Policy: evaluator, Clock: r.clock, ActivePolicy: active}), nil
+	case "tool-authorization":
+		return httpserver.ToolAuthorizationHandler(application.ToolAuthorization{
+			Store: r.repositories, Policy: &measuredPolicy{base, r.metrics}, Clock: r.clock,
+			Profile: r.runtime.PolicyChannel, ActivePolicy: active,
+		}), nil
 	case "usage":
 		s, e := application.NewTrustedUsageService(repo, evaluator, r.clock, r.accelerator)
 		if e != nil {

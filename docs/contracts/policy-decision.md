@@ -101,7 +101,8 @@ no action assigned to another role.
 | `runs.create` | agent/version | `normal_write`; `privileged_write` for high/critical agents | `agent-invoker` |
 | `runs.read`, `runs.events.read` | run | `sensitive_read` | `agent-invoker` |
 | `runs.signal`, `runs.cancel` | run | `normal_write` | `agent-invoker` |
-| `runs.claim`, `runs.heartbeat`, `runs.complete` | run lease | `normal_write`; `privileged_write` for high/critical agents | `trusted-workload` |
+| `runs.claim`, `runs.heartbeat`, `runs.start`, `runs.complete`, `runs.fail` | run lease | `normal_write`; `privileged_write` for high/critical agents | `trusted-workload` |
+| `tools.authorize` | Run and exact tool operation projection | `privileged_write` | `trusted-tool-authorizer` |
 | `resources.meter` | run | `privileged_write` | `trusted-meter` |
 | `resources.settle` | reservation | `privileged_write` | `trusted-settler` |
 | `revocations.reconcile` | revocation state | `privileged_write` | `trusted-gateway` |

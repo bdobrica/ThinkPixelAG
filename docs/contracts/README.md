@@ -14,6 +14,7 @@ the current runtime from intended platform composition.
 | [Policy decision](policy-decision.md) | AG-to-OPA input/output; policy authors implement this independently versioned boundary |
 | [Resource accounting](resource-accounting.md) | AG, runtime and metering adapters; reservation, usage, settlement and conservation |
 | [Revocation](revocation.md) | Gateways/runtime consumers; ordered distribution, freshness and snapshot reconciliation |
+| [Governed runtime HTTP seams](governed-runtime-http.md) | AR worker leases and TG tool authorization |
 | [Workload identity](workload-identity.md) | Trusted service operators; mTLS URI-SAN bindings and allowed service roles |
 | [Evidence events](evidence-events.md) | Evidence producers and independent sinks; stable event identity, receipts and checkpoints |
 | [Signed artifacts](signed-artifacts.md) | Signers and verifiers; canonical envelopes, purpose binding and trust metadata |

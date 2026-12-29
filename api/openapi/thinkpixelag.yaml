@@ -445,6 +445,100 @@ paths:
                 $ref: '#/components/schemas/PolicyActivation'
         default:
           $ref: '#/components/responses/Problem'
+  /v1/trusted/runs/{run_id}/worker/claim:
+    post:
+      tags: ["Runs"]
+      operationId: "claimWorkerRun"
+      summary: "Claim the exact admitted Run for this worker"
+      security: [{"workloadMTLS": []}]
+      parameters: [{"$ref": "#/components/parameters/RunId"}, {"$ref": "#/components/parameters/IdempotencyKey"}]
+      requestBody:
+        required: true
+        content: {"application/json": {"schema": {"type": "object", "additionalProperties": false}}}
+      responses:
+        "200":
+          description: "Established result"
+          content: {"application/json": {"schema": {"$ref": "#/components/schemas/WorkerClaim"}}}
+        default: {"$ref": "#/components/responses/Problem"}
+  /v1/trusted/runs/{run_id}/worker/heartbeat:
+    post:
+      tags: ["Runs"]
+      operationId: "heartbeatWorkerRun"
+      summary: "Renew the exact worker lease"
+      security: [{"workloadMTLS": []}]
+      parameters: [{"$ref": "#/components/parameters/RunId"}, {"$ref": "#/components/parameters/IdempotencyKey"}]
+      requestBody:
+        required: true
+        content: {"application/json": {"schema": {"$ref": "#/components/schemas/WorkerLeaseProof"}}}
+      responses:
+        "200":
+          description: "Established result"
+          content: {"application/json": {"schema": {"$ref": "#/components/schemas/WorkerMutation"}}}
+        default: {"$ref": "#/components/responses/Problem"}
+  /v1/trusted/runs/{run_id}/worker/start:
+    post:
+      tags: ["Runs"]
+      operationId: "startWorkerRun"
+      summary: "Start a claimed Run"
+      security: [{"workloadMTLS": []}]
+      parameters: [{"$ref": "#/components/parameters/RunId"}, {"$ref": "#/components/parameters/IdempotencyKey"}]
+      requestBody:
+        required: true
+        content: {"application/json": {"schema": {"$ref": "#/components/schemas/WorkerLeaseProof"}}}
+      responses:
+        "200":
+          description: "Established result"
+          content: {"application/json": {"schema": {"$ref": "#/components/schemas/WorkerMutation"}}}
+        default: {"$ref": "#/components/responses/Problem"}
+  /v1/trusted/runs/{run_id}/worker/complete:
+    post:
+      tags: ["Runs"]
+      operationId: "completeWorkerRun"
+      summary: "Complete a running Run"
+      security: [{"workloadMTLS": []}]
+      parameters: [{"$ref": "#/components/parameters/RunId"}, {"$ref": "#/components/parameters/IdempotencyKey"}]
+      requestBody:
+        required: true
+        content: {"application/json": {"schema": {"$ref": "#/components/schemas/WorkerLeaseProof"}}}
+      responses:
+        "200":
+          description: "Established result"
+          content: {"application/json": {"schema": {"$ref": "#/components/schemas/WorkerMutation"}}}
+        default: {"$ref": "#/components/responses/Problem"}
+  /v1/trusted/runs/{run_id}/worker/fail:
+    post:
+      tags: ["Runs"]
+      operationId: "failWorkerRun"
+      summary: "Fail a running Run"
+      security: [{"workloadMTLS": []}]
+      parameters: [{"$ref": "#/components/parameters/RunId"}, {"$ref": "#/components/parameters/IdempotencyKey"}]
+      requestBody:
+        required: true
+        content: {"application/json": {"schema": {"$ref": "#/components/schemas/WorkerLeaseProof"}}}
+      responses:
+        "200":
+          description: "Established result"
+          content: {"application/json": {"schema": {"$ref": "#/components/schemas/WorkerMutation"}}}
+        default: {"$ref": "#/components/responses/Problem"}
+  /v1/trusted/tools/authorize:
+    post:
+      tags: ["Gateways"]
+      operationId: "authorizeToolInvocation"
+      summary: "Authorize one scoped TG tool invocation"
+      security: [{"workloadMTLS": []}]
+      parameters: [{"name": "X-Request-ID", "in": "header", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 512}}]
+      requestBody:
+        required: true
+        content:
+          "application/vnd.thinkpixel.authorization+json;profile=tg.ag.authorization/v1alpha1":
+            schema: {"$ref": "#/components/schemas/ToolAuthorizationRequest"}
+      responses:
+        "200":
+          description: "Established result"
+          content:
+            "application/vnd.thinkpixel.authorization+json;profile=tg.ag.authorization/v1alpha1":
+              schema: {"$ref": "#/components/schemas/ToolAuthorizationDecision"}
+        default: {"$ref": "#/components/responses/Problem"}
   /v1/trusted/runs/{run_id}/usage:
     parameters:
       - $ref: '#/components/parameters/RunId'
@@ -1252,6 +1346,9 @@ paths:
                 "const": "private, no-cache"
 components:
   securitySchemes:
+    workloadMTLS:
+      type: mutualTLS
+      description: Verified workload URI SAN on the dedicated trusted listener
     bearerAuth:
       type: http
       scheme: bearer
@@ -2464,3 +2561,147 @@ components:
         "markdown":
           "type": "string"
           "maxLength": 32768
+    WorkerLeaseProof:
+      type: "object"
+      additionalProperties: false
+      properties:
+        lease_id: {"$ref": "#/components/schemas/Identifier"}
+        fencing_token: {"type": "integer", "minimum": 1}
+      required: ["lease_id", "fencing_token"]
+    WorkerMutation:
+      type: "object"
+      additionalProperties: false
+      properties:
+        run_id: {"$ref": "#/components/schemas/Identifier"}
+        state: {"type": "string", "enum": ["ADMITTED", "RUNNING", "COMPLETED", "FAILED"]}
+        state_version: {"type": "integer", "minimum": 1}
+        worker_id: {"$ref": "#/components/schemas/Identifier"}
+        lease_id: {"$ref": "#/components/schemas/Identifier"}
+        fencing_token: {"type": "integer", "minimum": 1}
+        expires_at: {"type": "string", "format": "date-time"}
+      required: ["run_id", "state", "state_version", "worker_id", "lease_id", "fencing_token"]
+    WorkerClaim:
+      type: "object"
+      additionalProperties: false
+      properties:
+        run_id: {"$ref": "#/components/schemas/Identifier"}
+        state: {"type": "string", "enum": ["ADMITTED", "RUNNING", "COMPLETED", "FAILED"]}
+        state_version: {"type": "integer", "minimum": 1}
+        worker_id: {"$ref": "#/components/schemas/Identifier"}
+        lease_id: {"$ref": "#/components/schemas/Identifier"}
+        fencing_token: {"type": "integer", "minimum": 1}
+        expires_at: {"type": "string", "format": "date-time"}
+        agent_id: {"$ref": "#/components/schemas/Identifier"}
+        version_digest: {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"}
+        deadline_at: {"type": "string", "format": "date-time"}
+        resource_envelope: {"$ref": "#/components/schemas/WorkerResourceEnvelope"}
+      required: ["run_id", "state", "state_version", "worker_id", "lease_id", "fencing_token", "expires_at", "agent_id", "version_digest", "deadline_at", "resource_envelope"]
+    WorkerResourceEnvelope:
+      type: "object"
+      additionalProperties: false
+      properties:
+        envelope_id: {"$ref": "#/components/schemas/Identifier"}
+        envelope_version: {"type": "integer", "minimum": 1}
+        resources:
+          type: "array"
+          items:
+            type: "object"
+            additionalProperties: false
+            properties:
+              name: {"type": "string"}
+              unit: {"type": "string"}
+              granted: {"type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?$"}
+            required: ["name", "unit", "granted"]
+        resolved_constraints: {"type": "object"}
+        image_digest: {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"}
+        approval_id: {"$ref": "#/components/schemas/Identifier"}
+        policy_digest: {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"}
+        policy_version: {"type": "integer", "minimum": 1}
+        policy_decision_id: {"$ref": "#/components/schemas/Identifier"}
+      required: ["envelope_id", "envelope_version", "resources", "resolved_constraints", "image_digest", "approval_id", "policy_digest", "policy_version", "policy_decision_id"]
+    ToolAuthorizationRequest:
+      type: "object"
+      additionalProperties: false
+      properties:
+        request_id: {"type": "string", "minLength": 1, "maxLength": 512}
+        current_time: {"type": "string", "format": "date-time"}
+        context:
+          type: "object"
+          additionalProperties: false
+          properties:
+            tenant_id: {"$ref": "#/components/schemas/Identifier"}
+            subject: {"type": "string", "minLength": 1, "maxLength": 512}
+            actor: {"type": "string", "minLength": 1, "maxLength": 512}
+            agent_id: {"$ref": "#/components/schemas/Identifier"}
+            agent_version: {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"}
+            run_id: {"$ref": "#/components/schemas/Identifier"}
+            workload_id: {"$ref": "#/components/schemas/Identifier"}
+          required: ["tenant_id", "subject", "agent_id", "agent_version", "run_id", "workload_id"]
+        context_digest: {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"}
+        tool:
+          type: "object"
+          additionalProperties: false
+          properties:
+            id: {"type": "string", "minLength": 1, "maxLength": 512}
+            version: {"type": "string", "minLength": 1, "maxLength": 512}
+            risk: {"type": "string", "minLength": 1, "maxLength": 512}
+            side_effect: {"type": "string", "enum": ["true", "false"]}
+            approval_mode: {"type": "string", "enum": ["never", "policy", "always"]}
+            retry_mode: {"type": "string", "minLength": 1, "maxLength": 512}
+          required: ["id", "version", "risk", "side_effect", "approval_mode", "retry_mode"]
+        argument_profile: {"type": "string", "minLength": 1, "maxLength": 512}
+        argument_digest: {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+        resource_digest: {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+        resources:
+          type: "array"
+          items: {"type": "string", "minLength": 1, "maxLength": 512}
+          minItems: 1
+          maxItems: 64
+          uniqueItems: true
+        actions:
+          type: "array"
+          items: {"type": "string", "minLength": 1, "maxLength": 512}
+          minItems: 1
+          maxItems: 1
+        operation: {"type": "string", "minLength": 1, "maxLength": 512}
+        connector_type: {"type": "string", "minLength": 1, "maxLength": 512}
+        requested_deadline_ms: {"type": "integer", "minimum": 1, "maximum": 86400000}
+        policy_profile: {"type": "string", "minLength": 1, "maxLength": 512}
+        policy_version: {"type": "string", "minLength": 1, "maxLength": 512}
+      required: ["request_id", "current_time", "context", "context_digest", "tool", "argument_profile", "argument_digest", "resource_digest", "resources", "actions", "operation", "connector_type", "requested_deadline_ms", "policy_profile", "policy_version"]
+    ToolAuthorizationDecision:
+      type: "object"
+      additionalProperties: false
+      properties:
+        decision_id: {"$ref": "#/components/schemas/Identifier"}
+        request_id: {"type": "string", "minLength": 1, "maxLength": 512}
+        context_digest: {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"}
+        outcome: {"type": "string", "enum": ["allow", "deny"]}
+        reason_codes:
+          type: "array"
+          items:
+            type: "string"
+            enum: ["allowed", "policy_denied", "run_inactive", "agent_version_denied", "approval_required", "revoked"]
+          minItems: 1
+        policy_id: {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"}
+        policy_version: {"type": "string", "minLength": 1, "maxLength": 512}
+        issued_at: {"type": "string", "format": "date-time"}
+        not_before: {"type": "string", "format": "date-time"}
+        expires_at: {"type": "string", "format": "date-time"}
+        revocation_epoch: {"type": "integer", "minimum": 0}
+        revocation_checkpoint: {"type": "string", "minLength": 1, "maxLength": 512}
+        constraints:
+          type: "object"
+          additionalProperties: false
+          properties:
+            resources: {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 512}}
+            actions: {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 512}}
+            max_duration_ms: {"type": "integer", "minimum": 1}
+          required: []
+        approval_requirement:
+          type: "object"
+          additionalProperties: false
+          properties: {"required": {"type": "boolean"}, "mode": {"type": "string", "minLength": 1, "maxLength": 512}}
+          required: ["required", "mode"]
+        evidence_ref: {"$ref": "#/components/schemas/Identifier"}
+      required: ["decision_id", "request_id", "context_digest", "outcome", "reason_codes", "policy_id", "policy_version", "issued_at", "not_before", "expires_at", "revocation_epoch", "revocation_checkpoint", "constraints", "approval_requirement", "evidence_ref"]

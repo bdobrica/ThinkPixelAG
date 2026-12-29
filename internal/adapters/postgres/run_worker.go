@@ -15,6 +15,17 @@ import (
 var _ ports.RunWorkerRepository = (*Repositories)(nil)
 
 func (r *Repositories) ClaimRun(ctx context.Context, tenantID, workerID, leaseID domain.ID, now, expiresAt time.Time) (domain.RunLease, error) {
+	return r.claimRun(ctx, tenantID, workerID, leaseID, domain.ID{}, now, expiresAt)
+}
+
+func (r *Repositories) ClaimTargetRun(ctx context.Context, tenantID, workerID, leaseID, runID domain.ID, now, expiresAt time.Time) (domain.RunLease, error) {
+	if runID.IsZero() {
+		return domain.RunLease{}, domain.NewError(domain.CodeInvalidArgument, "run ID is required")
+	}
+	return r.claimRun(ctx, tenantID, workerID, leaseID, runID, now, expiresAt)
+}
+
+func (r *Repositories) claimRun(ctx context.Context, tenantID, workerID, leaseID, targetRunID domain.ID, now, expiresAt time.Time) (domain.RunLease, error) {
 	if r == nil || r.db == nil || tenantID.IsZero() || workerID.IsZero() || leaseID.IsZero() || !expiresAt.After(now) {
 		return domain.RunLease{}, errors.New("run claim is invalid")
 	}
@@ -24,8 +35,9 @@ func (r *Repositories) ClaimRun(ctx context.Context, tenantID, workerID, leaseID
 		var currentFence int64
 		err := db.QueryRow(ctx, `SELECT r.id::text,r.fencing_token FROM runs r
 WHERE r.tenant_id=$1 AND r.state IN ('ADMITTED','RUNNING') AND (r.lease_expires_at IS NULL OR r.lease_expires_at <= $2)
+AND (NULLIF($4,'')::uuid IS NULL OR (r.id=NULLIF($4,'')::uuid AND r.state='ADMITTED'))
 AND NOT EXISTS (SELECT 1 FROM revocations v WHERE (v.tenant_id=$1 OR v.tenant_id IS NULL) AND v.effective_at<=$2 AND (v.expires_at IS NULL OR v.expires_at>$2) AND (SELECT change_type FROM revocation_changes c WHERE c.revocation_id=v.id ORDER BY c.changed_at DESC,c.id DESC LIMIT 1)='CREATED' AND (v.scope='GLOBAL' OR (v.scope='TENANT_ID' AND v.target=$1::text) OR (v.scope='PRINCIPAL_ID' AND v.target=$3::text) OR (v.scope='RUN_ID' AND v.target=r.id::text) OR (v.scope='AGENT_ID' AND v.target=r.agent_id::text) OR (v.scope='AGENT_VERSION' AND EXISTS (SELECT 1 FROM agent_versions av WHERE av.tenant_id=r.tenant_id AND av.id=r.agent_version_id AND av.content_digest=v.target))))
-ORDER BY r.created_at,r.id FOR UPDATE OF r SKIP LOCKED LIMIT 1`, tenantID.String(), now, workerID.String()).Scan(&runID, &currentFence)
+ORDER BY r.created_at,r.id FOR UPDATE OF r SKIP LOCKED LIMIT 1`, tenantID.String(), now, workerID.String(), optionalResolutionID(targetRunID)).Scan(&runID, &currentFence)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return domain.ErrRunLeaseUnavailable
 		}

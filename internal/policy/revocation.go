@@ -69,6 +69,15 @@ func (e *RevocationEvaluator) Decide(ctx context.Context, in Input) (Result, err
 func denied(in Input, reason string) Result {
 	return Result{Decision: Decision{ContractVersion: ContractVersion, DecisionID: in.DecisionID, Allow: false, ReasonCodes: []string{reason}, ResolvedConstraints: map[string]any{}, Obligations: []Obligation{}, DecisionTTLSeconds: 0}}
 }
+func AnyRevocationMatches(active []domain.Revocation, in Input) bool {
+	for _, revocation := range active {
+		if revocationMatches(revocation, in) {
+			return true
+		}
+	}
+	return false
+}
+
 func revocationMatches(v domain.Revocation, in Input) bool {
 	switch v.Scope {
 	case domain.RevocationGlobal:
@@ -76,7 +85,7 @@ func revocationMatches(v domain.Revocation, in Input) bool {
 	case domain.RevocationTenantID:
 		return v.Target == in.Subject.TenantID
 	case domain.RevocationPrincipalID:
-		return v.Target == in.Subject.PrincipalID
+		return v.Target == in.Subject.PrincipalID || attribute(in, "run_subject", v.Target) || attribute(in, "run_workload", v.Target) || attribute(in, "run_actor", v.Target)
 	case domain.RevocationRunID:
 		return v.Target == in.Resource.ID && in.Resource.Type == "run"
 	case domain.RevocationAgentID:
