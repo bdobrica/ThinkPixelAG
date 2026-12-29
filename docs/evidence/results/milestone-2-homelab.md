@@ -490,3 +490,55 @@ TG removed the temporary relay, scoped credential and per-Run resources.
 An independent GitHub query after cleanup confirmed one closure canary
 (`8185565297`) and one earlier continuation canary (`8185104789`). AG
 retained signed read-only activation `20`.
+
+## Standard AG candidate with deployment-configured deadlines
+
+The supplemental read exposed two latency boundaries. One AG request committed
+an allow and returned 503 at 4.984 seconds. A separate native invocation received
+GitHub 200 upstream and hit the bridge's nine-second response-header wait.
+PostgreSQL diagnostics observed AG checkpoint file synchronization taking
+up to 3.921 seconds and TG checkpoint file synchronization taking up to
+7.744 seconds. A cold copy was staged on separate storage during diagnosis.
+The operator retained the original PostgreSQL PVC and exported the unused
+copy offline after the decision to tune timeouts.
+
+AG published and deployed source `2cd766f011b06066df761a01d1f3e52b31ae460a`.
+This candidate removes the legacy demo installer and direct fixture database
+seeding. The standard AG image loads an optional deployment JSON file with
+environment and flag overrides. Both platform manifests have attached
+BuildKit SBOM and provenance.
+
+| Published artifact | Immutable digest |
+|---|---|
+| `quay.io/bdobrica/thinkpixelag:one-path-2cd766f011b0` | `sha256:f3b4d0f7b510c2090c6cdff23392b7d955305c3fb7cb48b158da84967da069d2` |
+| Linux AMD64 manifest | `sha256:ac07954e95c3791f20d7538fbde0b09d9e878ecd37beec5c39bc7675d477d43e` |
+| Linux ARM64 manifest | `sha256:c690000dc2cbbabd02194c20587c14b5d707b59dcbed0ed6613c5f75ccfee45c` |
+
+The homelab mounts `/config/deployment.json` through the existing configuration
+volume. Its read decision ceiling is 25 seconds, HTTP handler deadline
+22 seconds, PostgreSQL statement deadline 18 seconds and lock timeout
+8 seconds. Trusted read decisions still expire at the earliest applicable
+configured ceiling, requested deadline, worker lease or Run deadline.
+Write decisions retain their five-second ceiling. PostgreSQL uses its
+original claim with synchronous commits, `fsync`, full-page writes and
+the default five-minute checkpoint interval.
+
+The exact published AMD64 image passed the normal-container startup smoke
+with a file-only OIDC configuration and an environment listener override.
+Trivy reported zero high or critical findings on both platform manifests.
+On the homelab, AG rolled out one Ready replica. Its normal HTTP interface
+returned 200 from `/readyz`, 401 for a protected agent read with no token,
+and 200 for the same read with the registered caller. The operator's signed
+policy read confirmed stable activation `20` at this check.
+
+`make verify` passed against isolated PostgreSQL and OPA, including contract
+and OpenAPI checks, unit and race tests, Rego tests, PostgreSQL integration and
+end-to-end tests, dependency checks and the restricted container smoke.
+
+The deployed candidate's trusted mTLS endpoint received the normal
+`github.pull.get@1.0.0` tuple for the already completed continuation Run
+`01a2c1cb-b53b-756b-8653-31955bcc3c06`. It returned HTTP 200 in 116 ms with
+`deny`, reason `run_inactive`, an empty grant, and a 25-second decision
+timestamp interval. The interval confirms the mounted setting was used.
+The deny committed as audit and outbox decision
+`01a2c204-c498-7151-90b1-73aa4c4971f8`. This check made no provider request.
