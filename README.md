@@ -13,20 +13,23 @@ ownership and integration boundaries.
 
 ## Status
 
-The `0.1.0-rc.2` integration candidate targets development with ThinkPixelAR and a real
-harness. Its frozen contracts are OpenAPI `0.1.0-rc.1` and policy
-`thinkpixelag.authorization/v1alpha1`. The [qualification index](docs/evidence/README.md)
-records tested source/images, runtime checks, recovery scope and publication status.
+The `0.1.0-rc.3` integration candidate targets governed end-to-end operation with
+ThinkPixelAR, ThinkPixelTG, and ThinkPixelLLMGW. Its frozen contracts are OpenAPI
+`0.1.0-rc.1` (with additive governed worker and tool authorization seams) and
+policy `thinkpixelag.authorization/v1alpha1`. The
+[qualification index](docs/evidence/README.md#candidate-rc3) records tested
+source/images, zero-finding scans, homelab cross-component verification, recovery
+scope, and publication status.
 
-Production capacity and unavailable AR/gateway/HA scenarios are
+Production capacity and HA scenarios remain
 [explicitly deferred](docs/adr/0012-integration-rc-qualification-deferrals.md). The
-[measured operating envelope](docs/operations/capacity.md) is separate
-from production targets. AG does not yet expose a versioned AR worker API.
-The candidate includes operator bootstrap, policy/role/OPA management, dynamic
-harness guidance and an optional console. Production provider ceremonies remain
-outside the qualified scope. The
-[capability guide](docs/operations/integrations.md) distinguishes the working
-governance API from the still-missing complete harness integration.
+[measured operating envelope](docs/operations/capacity.md) is separate from
+production targets. The candidate includes governed AR worker and TG tool
+authorization mTLS seams, full env-var and config-file deployment configurability,
+operator bootstrap, policy/role/OPA management, dynamic harness guidance, and an
+optional console. Production provider ceremonies remain outside the qualified
+scope. See the [capability guide](docs/operations/integrations.md) for current
+integration boundaries.
 
 ## Quick start
 

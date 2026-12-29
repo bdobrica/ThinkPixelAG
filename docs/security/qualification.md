@@ -1,13 +1,13 @@
 # Integration-RC security qualification
 
-The `0.1.0-rc.2` review is scoped to implemented AG and its optional console. The
-[dated qualification evidence](../evidence/README.md) records its source,
+The `0.1.0-rc.3` review is scoped to implemented AG and its optional console. The
+[dated qualification evidence](../evidence/README.md#candidate-rc3) records its source,
 images, test scope and limitations. Passing tests do not establish the absence
 of vulnerabilities or qualify a different production deployment.
 
 | Area | Disposition |
 |---|---|
-| Dependency/image findings | Final 2026-09-20 platform scans: zero HIGH/CRITICAL; AG has six MEDIUM and three UNKNOWN occurrences per architecture, and the console has none. Details are in the [rc.2 inventory](../evidence/results/integration-candidate-rc2.json); the [rc.1 inventory](../evidence/results/artifacts.json) is historical. Reachable-code scanning in the RC gate reported no affected-code findings; refresh scans before publication. |
+| Dependency/image findings | 2026-12-29 `0.1.0-rc.3` platform scans (Trivy 0.69.3, DB 2026-12-29): **zero vulnerabilities** across both AMD64 and ARM64 AG images (Debian 13.8 and all three Go 1.26.12 binaries). `govulncheck` reported zero reachable-code findings and 132 modules comply with dependency policy. Details are in the [rc.3 inventory](../evidence/results/integration-candidate-rc3.json); [rc.2](../evidence/results/integration-candidate-rc2.json) and [rc.1](../evidence/results/artifacts.json) inventories are historical. Refresh scans before production promotion. |
 | Authorization and tenant isolation | Repository, policy, adversarial and runtime denial checks passed in the recorded scope. Runtime tenant isolation uses repository predicates, not PostgreSQL RLS. |
 | Network isolation and overload (T14/T22) | Restricted deployment checks exist. Qualify the selected production CNI, exposure policy, abuse limits and workload; homelab results do not establish these. |
 | Supply chain (T20) | Pinned artifacts, SBOMs, scans and checksums exist. AG OCI license metadata is Apache-2.0. No formal release or authenticated signing/attestation ceremony was completed. Unsigned metadata is not SLSA verification. |

@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.1.0-rc.3 — governed runtime seams and full deployment configurability
+
+Published as a multi-architecture (`linux/amd64`, `linux/arm64`) AG OCI image to
+`quay.io/bdobrica/thinkpixelag:0.1.0-rc.3` on 2026-12-29.
+[Artifact identity and scoped qualification](docs/evidence/README.md#candidate-rc3)
+record source, digests, zero-finding scans, and cross-component homelab evidence.
+
+- Expose governed AR worker (`/v1/trusted/runs/{run_id}/worker/*`) and TG tool
+  authorization (`/v1/trusted/tools/authorize`) HTTP seams on the trusted mTLS
+  listener with `trusted-tool-authorizer` workload role and configurable read-only
+  decision validity (`THINKPIXELAG_TOOL_AUTHORIZATION_READ_TTL`).
+- Remove legacy demo-only installers and enforce one standard execution path
+  across environments with optional JSON deployment configuration
+  (`THINKPIXELAG_CONFIG_FILE` / `--config-file`) and full env-var, config-file,
+  and flag configurability for governed runtime settings (`THINKPIXELAG_RUNTIME_*`),
+  operational intervals/limits, migration directory (`THINKPIXELAG_MIGRATIONS_DIRECTORY`),
+  and optional console configuration (`AG_CONSOLE_CONFIG_FILE`,
+  `AG_CONSOLE_UPSTREAM_TIMEOUT`).
+- Upgrade pinned Go toolchain and builder to Go 1.26.12 and update telemetry/pgx
+  dependencies, clearing all reachable `govulncheck` and Trivy image findings.
+- Update GitHub Actions CI to run `test-harness`, `test-evaluation`, and `test-e2e`,
+  and switch `.github/workflows/release.yaml` to publish multi-architecture images
+  to `quay.io/bdobrica/thinkpixelag` using `QUAY_USERNAME` and `QUAY_PASSWORD`.
+- Record full end-to-end homelab qualification across ThinkPixelLLMGW,
+  ThinkPixelAR, ThinkPixelAG, and ThinkPixelTG (governed write, signed checkpoint,
+  sandbox destruction, and resumed live read in the same Codex Session).
+
 ## 0.1.0-rc.2 — administration and harness-guidance candidate
 
 Published as independent AMD64/ARM64 AG and console OCI images on 2026-09-20.

@@ -6,6 +6,42 @@ log. Decisions belong in [ADRs](../adr/README.md), version changes in the
 [operations](../operations/README.md). Results below are dated observations,
 not a live cluster status or a new production qualification.
 
+<a id="candidate-rc3"></a>
+## 0.1.0-rc.3: governed runtime seams, full configurability, and Quay release pipeline
+
+Qualified and published on **2026-12-29**, from source
+`24999a923c5a4c9db82e2766fcbe0c6848babb8b`, with schema **23** and Go **1.26.12**.
+The [candidate inventory](results/integration-candidate-rc3.json) records exact
+platform digests, bundle checksums, Trivy scan results, and scope.
+
+| Component | Published immutable image index |
+|---|---|
+| AG (`quay.io/bdobrica/thinkpixelag:0.1.0-rc.3`) | `quay.io/bdobrica/thinkpixelag@sha256:bc1868109fda4b6478d46a97d0369ebc3d525d9da7b24764caf9e06240f1e3b2` |
+| Linux AMD64 manifest | `sha256:1c616d7a5654d3476e8007b17ea77a0db560bf81c2f84f299c2fb1eb09ab1ba8` |
+| Linux ARM64 manifest | `sha256:d9e418625ded1f16785867f94122d30974af75704f79e131f03e2cb9abccaa6a` |
+
+Both Linux AMD64 and ARM64 manifests include BuildKit SBOM and provenance
+attachments and passed Trivy 0.69.3 (DB updated 2026-12-29) with **zero
+vulnerabilities** across Debian 13.8 and all three Go binaries. Local verification
+passed `fmt-check`, `generate-check`, `contract-check`, `lint`, `test`,
+`test-race`, `test-harness`, `test-evaluation`, `test-policy` (31/31 Rego tests
+on OPA 1.19.0), `test-integration`, `test-e2e`, security integration tests
+(PostgreSQL 18.4), `compose-check`, `kubernetes-check`, `dependency-check` (132
+compliant modules), `vulnerability-check` (`govulncheck`, zero findings),
+`license-check`, `build`, `operator`, and `container-smoke` against both the
+local build and the exact published AMD64 Quay manifest. Local platform release
+bundles (`thinkpixelag-0.1.0-rc.3-{amd64,arm64}.tar.gz`) were generated and
+checksum-verified.
+
+End-to-end cross-component qualification across ThinkPixelLLMGW, ThinkPixelAR,
+ThinkPixelAG (standard binary from `2cd766f011b0`), and ThinkPixelTG (evidence
+commit `2c72801`) passed on the ARM64 K3s homelab and is recorded in the
+[homelab deployment record](results/milestone-2-homelab.md). No optional console
+image was republished in this run, and no semantic Git tag, GitHub release,
+cosign signature, or GitHub OIDC attestation was created locally.
+[Production capacity and HA deferrals](../adr/0012-integration-rc-qualification-deferrals.md)
+remain open.
+
 ## Milestone 2 homelab deployment
 
 The [homelab deployment record](results/milestone-2-homelab.md) identifies the

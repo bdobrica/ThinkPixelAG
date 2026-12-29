@@ -1,0 +1,110 @@
+{
+  "date": "2026-12-29",
+  "revision": "24999a923c5a4c9db82e2766fcbe0c6848babb8b",
+  "version": "0.1.0-rc.3",
+  "created": "2026-12-29T17:39:11+02:00",
+  "source_date_epoch": 1798558751,
+  "components": {
+    "ag": {
+      "image_index": "quay.io/bdobrica/thinkpixelag@sha256:bc1868109fda4b6478d46a97d0369ebc3d525d9da7b24764caf9e06240f1e3b2",
+      "tag": "quay.io/bdobrica/thinkpixelag:0.1.0-rc.3",
+      "platforms": {
+        "amd64": {
+          "manifest_digest": "sha256:1c616d7a5654d3476e8007b17ea77a0db560bf81c2f84f299c2fb1eb09ab1ba8",
+          "image_config_digest": "sha256:8a11cb54f9d172c6848c68406b2229d6fea3238f0c",
+          "labels_platform_user_match": true,
+          "container_smoke_passed": true,
+          "attestation_manifests": [
+            "sha256:3f40719c58278b8fab1395cdd083ba4cfd96670e1b7d89afb955f84528b1991f"
+          ],
+          "vulnerability_occurrences_by_severity": {},
+          "bundle": {
+            "filename": "thinkpixelag-0.1.0-rc.3-amd64.tar.gz",
+            "sha256": "fb2e4dcf9ceafd6e540a020d17cae4a493393dba486a41dafcbc527f00ac298d"
+          }
+        },
+        "arm64": {
+          "manifest_digest": "sha256:d9e418625ded1f16785867f94122d30974af75704f79e131f03e2cb9abccaa6a",
+          "image_config_digest": "sha256:ef6a9c0156031749fcd9b340fb8593dfb7103f816d",
+          "labels_platform_user_match": true,
+          "attestation_manifests": [
+            "sha256:5d3b00b3439844909c2e16be32a249bbd2b77468a2ee8d61c26df2d3e95c4012"
+          ],
+          "vulnerability_occurrences_by_severity": {},
+          "bundle": {
+            "filename": "thinkpixelag-0.1.0-rc.3-arm64.tar.gz",
+            "sha256": "994033fe6f3e90298667f1ab95f2fc7efd49912f1e4b5c66576e2f2351acda7e"
+          }
+        }
+      }
+    }
+  },
+  "publication": {
+    "registry": "quay.io/bdobrica/thinkpixelag",
+    "oci_images_and_buildkit_attachments": "published for AG (linux/amd64, linux/arm64)",
+    "optional_console_image": "not republished in this run; 0.1.0-rc.2 console image remains separate",
+    "local_artifact_archives": "generated and checksum verified in dist/; not uploaded as GitHub release assets",
+    "semantic_git_tag": false,
+    "github_release": false,
+    "cosign_signature": false,
+    "github_oidc_attestation": false,
+    "authentication": "unsigned local BuildKit provenance and metadata; configure QUAY_USERNAME and QUAY_PASSWORD secrets in GitHub Actions to produce OIDC-attested releases on tag push"
+  },
+  "compatibility": {
+    "baseline": "0008dc0bf8c3883558f282c0d8a7d6fb06fb04ba",
+    "database_schema": {
+      "from": 23,
+      "to": 23
+    },
+    "wire_versions": "Existing OpenAPI info.version (0.1.0-rc.1) and policy wire identifier (thinkpixelag.authorization/v1alpha1) retained; additive AR worker and TG tool authorization HTTP routes and workload role trusted-tool-authorizer"
+  },
+  "verification": {
+    "source_revision": "24999a923c5a4c9db82e2766fcbe0c6848babb8b",
+    "gates_passed": [
+      "fmt-check",
+      "generate-check",
+      "contract-check",
+      "lint (go vet, go mod verify, go list -mod=readonly, redocly 2.3.0)",
+      "test",
+      "test-race",
+      "test-harness",
+      "test-evaluation",
+      "test-policy (OPA 1.19.0, 31/31 Rego tests)",
+      "test-integration (PostgreSQL 18.4 + OPA 1.19.0)",
+      "test-e2e (PostgreSQL 18.4)",
+      "security integration tests",
+      "compose-check",
+      "kubernetes-check",
+      "dependency-check (132 modules compliant)",
+      "vulnerability-check (govulncheck: 0 vulnerabilities)",
+      "license-check",
+      "build",
+      "operator",
+      "container-smoke (local dev image and published AMD64 quay.io/bdobrica/thinkpixelag@sha256:1c616d7a5654d3476e8007b17ea77a0db560bf81c2f84f299c2fb1eb09ab1ba8)"
+    ],
+    "trivy": {
+      "version": "0.69.3",
+      "db_updated_at": "2026-12-29T07:14:17Z",
+      "amd64_findings": 0,
+      "arm64_findings": 0
+    },
+    "versions": {
+      "go": "1.26.12",
+      "postgres": "18.4-alpine3.23",
+      "opa": "1.19.0"
+    },
+    "console_tests": "not executed in this session (local .cache/console/venv not installed; console image not republished)"
+  },
+  "cross_component_homelab_evidence": {
+    "record": "docs/evidence/results/milestone-2-homelab.md",
+    "companion_tg_commit": "2c72801",
+    "ag_deployed_source": "2cd766f011b06066df761a01d1f3e52b31ae460a",
+    "summary": "End-to-end governed write and checkpoint-based resume passed on standard binaries across ThinkPixelLLMGW, ThinkPixelAR, ThinkPixelAG, and ThinkPixelTG with PostgreSQL durability enabled; AG finished in read-only mode (epoch 24) with all per-Run keys, relays, and Kata Pods retired. The subsequent 0.1.0-rc.3 commits (3e3c75a, 24999a9) add inline/operational configurability and Quay CI/CD updates and were verified locally across unit, race, integration, e2e, security, Trivy, and container smoke gates."
+  },
+  "limits": [
+    "ADR-0016 local-development issuer/software signing and same-host identities in homelab demo; no enterprise KMS/HSM or IdP qualification",
+    "Optional console was not rebuilt or tested in this run",
+    "Published Quay image has unsigned BuildKit attachments; no semantic Git tag, GitHub release, cosign signature, or GitHub OIDC attestation created in this local run",
+    "Production capacity, high-rate fanout, and host-loss HA deferrals in ADR-0012 remain open"
+  ]
+}

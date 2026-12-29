@@ -664,5 +664,6 @@ identity, TG and both PostgreSQL StatefulSets were Ready. AG remained on
 read-only epoch `24` with zero active Runs, the original PostgreSQL volume
 and five-minute checkpoint interval, and `fsync`, `full_page_writes`
 and `synchronous_commit` enabled. The scoped run gateways used the
-standard TG image `sha256:25a47b079ea84982f225b76f4bf3fe4cba39b840d0437687836aeff36c836560`.
+standard TG image `sha256:25a47b079ea84982f225b76f4bf3fe4cba39b840d0437687836aeff36c836560`
+(companion TG evidence commit `2c72801` in `ThinkPixelTG`).
 The standing TG Deployment continued to use `sha256:7c326d77c36e5ce79b5b9d261362338ef5c937673895383e7a46e49fb6cb139b`.
