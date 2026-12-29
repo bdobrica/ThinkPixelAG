@@ -45,6 +45,7 @@ func (s Secret) MarshalJSON() ([]byte, error) { return json.Marshal(redacted) }
 type Config struct {
 	Environment Environment
 	RuntimeFile string
+	Runtime     RuntimeConfig
 	CursorKey   Secret
 	HTTP        HTTPConfig
 	Database    DatabaseConfig
@@ -55,8 +56,59 @@ type Config struct {
 	OIDC        OIDCConfig
 	Signing     SigningConfig
 	Evidence    EvidenceConfig
+	Operations  OperationsConfig
 
 	ToolAuthorizationReadTTL time.Duration
+}
+
+// RuntimeConfig configures governed API routes, admission ceilings, optional
+// mTLS trusted listener, and local-development policy administration.
+type RuntimeConfig struct {
+	PolicyChannel        string            `json:"policy_channel"`
+	AuthorityConstraints map[string]any    `json:"authority_constraints"`
+	TrustedAddress       string            `json:"trusted_address"`
+	TLSCertificate       string            `json:"tls_certificate"`
+	TLSKey               string            `json:"tls_key"`
+	ClientCA             string            `json:"client_ca"`
+	WorkloadBindings     string            `json:"workload_bindings"`
+	LocalPolicyKey       string            `json:"local_policy_key"`
+	RoleMappingsMode     string            `json:"role_mappings_mode"`
+	IntegrationsMode     string            `json:"integrations_mode"`
+	OPAAllowedOrigins    []string          `json:"opa_allowed_origins"`
+	OPASecretFiles       map[string]string `json:"opa_secret_files"`
+}
+
+// Configured reports whether any inline governed runtime setting was supplied.
+func (r RuntimeConfig) Configured() bool {
+	return r.PolicyChannel != "" ||
+		len(r.AuthorityConstraints) > 0 ||
+		r.TrustedAddress != "" ||
+		r.TLSCertificate != "" ||
+		r.TLSKey != "" ||
+		r.ClientCA != "" ||
+		r.WorkloadBindings != "" ||
+		r.LocalPolicyKey != "" ||
+		r.RoleMappingsMode != "" ||
+		r.IntegrationsMode != "" ||
+		len(r.OPAAllowedOrigins) > 0 ||
+		len(r.OPASecretFiles) > 0
+}
+
+// RuntimeEnabled reports whether governed runtime routes are enabled via
+// either a runtime file or inline runtime configuration.
+func (c Config) RuntimeEnabled() bool {
+	return c.RuntimeFile != "" || c.Runtime.Configured()
+}
+
+// OperationsConfig holds bounded operational runtime intervals and limits.
+type OperationsConfig struct {
+	IdempotencyLease          time.Duration `json:"idempotency_lease"`
+	IdempotencyTTL            time.Duration `json:"idempotency_ttl"`
+	StreamHeartbeatInterval   time.Duration `json:"stream_heartbeat_interval"`
+	StreamPollInterval        time.Duration `json:"stream_poll_interval"`
+	StreamWriteTimeout        time.Duration `json:"stream_write_timeout"`
+	StreamMaxEvents           int           `json:"stream_max_events"`
+	RevocationCursorRetention time.Duration `json:"revocation_cursor_retention"`
 }
 
 type HTTPConfig struct {
@@ -93,17 +145,19 @@ type OPAConfig struct {
 	Timeout        time.Duration
 	DecisionMaxTTL time.Duration
 	BundleMaxAge   time.Duration
+	MaxConnections int
 	BearerToken    Secret
 }
 
 type TelemetryConfig struct {
-	MetricsEnabled     bool
-	TracingMode        string
-	ServiceName        string
-	OTLPEndpoint       string
-	TraceSampleRatio   float64
-	TraceExportTimeout time.Duration
-	TraceBatchTimeout  time.Duration
+	MetricsEnabled             bool
+	OperationalMetricsInterval time.Duration
+	TracingMode                string
+	ServiceName                string
+	OTLPEndpoint               string
+	TraceSampleRatio           float64
+	TraceExportTimeout         time.Duration
+	TraceBatchTimeout          time.Duration
 }
 
 type ValkeyConfig struct {
@@ -142,6 +196,7 @@ type EvidenceConfig struct {
 	Endpoint         string
 	BearerToken      Secret
 	Timeout          time.Duration
+	RetryInterval    time.Duration
 	MaxResponseBytes int64
 }
 
@@ -175,15 +230,17 @@ func Defaults() Config {
 			Timeout:        2 * time.Second,
 			DecisionMaxTTL: 30 * time.Second,
 			BundleMaxAge:   5 * time.Minute,
+			MaxConnections: 32,
 		},
 		Telemetry: TelemetryConfig{
-			MetricsEnabled:     true,
-			TracingMode:        "noop",
-			ServiceName:        "thinkpixelag",
-			OTLPEndpoint:       "http://127.0.0.1:4318",
-			TraceSampleRatio:   1,
-			TraceExportTimeout: 5 * time.Second,
-			TraceBatchTimeout:  5 * time.Second,
+			MetricsEnabled:             true,
+			OperationalMetricsInterval: 15 * time.Second,
+			TracingMode:                "noop",
+			ServiceName:                "thinkpixelag",
+			OTLPEndpoint:               "http://127.0.0.1:4318",
+			TraceSampleRatio:           1,
+			TraceExportTimeout:         5 * time.Second,
+			TraceBatchTimeout:          5 * time.Second,
 		},
 		Valkey: ValkeyConfig{Timeout: 500 * time.Millisecond},
 		OIDC: OIDCConfig{
@@ -193,12 +250,22 @@ func Defaults() Config {
 			ClockSkew: 30 * time.Second, MaxTokenAge: 24 * time.Hour,
 		},
 		Signing:  SigningConfig{Provider: "disabled", Algorithm: "ED25519"},
-		Evidence: EvidenceConfig{Timeout: 5 * time.Second, MaxResponseBytes: 64 << 10},
+		Evidence: EvidenceConfig{Timeout: 5 * time.Second, RetryInterval: time.Second, MaxResponseBytes: 64 << 10},
+		Operations: OperationsConfig{
+			IdempotencyLease:          time.Minute,
+			IdempotencyTTL:            24 * time.Hour,
+			StreamHeartbeatInterval:   15 * time.Second,
+			StreamPollInterval:        time.Second,
+			StreamWriteTimeout:        5 * time.Second,
+			StreamMaxEvents:           100000,
+			RevocationCursorRetention: 24 * time.Hour,
+		},
 	}
 }
 
 type safeConfig struct {
 	RuntimeFile              string        `json:"runtime_file"`
+	Runtime                  RuntimeConfig `json:"runtime"`
 	CursorKeyConfigured      bool          `json:"cursor_key_configured"`
 	Environment              Environment   `json:"environment"`
 	ToolAuthorizationReadTTL time.Duration `json:"tool_authorization_read_ttl"`
@@ -221,6 +288,7 @@ type safeConfig struct {
 		Timeout               time.Duration `json:"timeout"`
 		DecisionMaxTTL        time.Duration `json:"decision_max_ttl"`
 		BundleMaxAge          time.Duration `json:"bundle_max_age"`
+		MaxConnections        int           `json:"max_connections"`
 		BearerTokenConfigured bool          `json:"bearer_token_configured"`
 	} `json:"opa"`
 	Telemetry TelemetryConfig `json:"telemetry"`
@@ -236,14 +304,17 @@ type safeConfig struct {
 		Endpoint              string        `json:"endpoint"`
 		BearerTokenConfigured bool          `json:"bearer_token_configured"`
 		Timeout               time.Duration `json:"timeout"`
+		RetryInterval         time.Duration `json:"retry_interval"`
 		MaxResponseBytes      int64         `json:"max_response_bytes"`
 	} `json:"evidence"`
+	Operations OperationsConfig `json:"operations"`
 }
 
 func (c Config) safe() safeConfig {
 	var out safeConfig
 	out.Environment = c.Environment
 	out.RuntimeFile = c.RuntimeFile
+	out.Runtime = c.Runtime
 	out.CursorKeyConfigured = c.CursorKey.IsSet()
 	out.ToolAuthorizationReadTTL = c.ToolAuthorizationReadTTL
 	out.HTTP = c.HTTP
@@ -262,6 +333,7 @@ func (c Config) safe() safeConfig {
 	out.OPA.Timeout = c.OPA.Timeout
 	out.OPA.DecisionMaxTTL = c.OPA.DecisionMaxTTL
 	out.OPA.BundleMaxAge = c.OPA.BundleMaxAge
+	out.OPA.MaxConnections = c.OPA.MaxConnections
 	out.OPA.BearerTokenConfigured = c.OPA.BearerToken.IsSet()
 	out.Telemetry = c.Telemetry
 	out.Valkey.URLConfigured = c.Valkey.URL.IsSet()
@@ -273,7 +345,9 @@ func (c Config) safe() safeConfig {
 	out.Evidence.Endpoint = c.Evidence.Endpoint
 	out.Evidence.BearerTokenConfigured = c.Evidence.BearerToken.IsSet()
 	out.Evidence.Timeout = c.Evidence.Timeout
+	out.Evidence.RetryInterval = c.Evidence.RetryInterval
 	out.Evidence.MaxResponseBytes = c.Evidence.MaxResponseBytes
+	out.Operations = c.Operations
 	return out
 }
 

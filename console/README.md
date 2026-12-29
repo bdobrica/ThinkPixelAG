@@ -25,7 +25,9 @@ Register a **public OIDC client** with your issuer:
 - Discovery/token/JWKS/authorization endpoints must share the configured issuer's
   HTTPS origin. Different-origin IdP deployments need a reviewed adapter change.
 
-Set deployment configuration (these values contain no caller tokens):
+Set deployment configuration through `AG_CONSOLE_*` environment variables or a
+JSON file selected by `AG_CONSOLE_CONFIG_FILE` (environment variables override
+file values; these values contain no caller tokens):
 
 ```sh
 export AG_CONSOLE_PUBLIC_ORIGIN=https://console.example.test
@@ -33,9 +35,10 @@ export AG_CONSOLE_AG_ORIGIN=https://ag.example.test
 export AG_CONSOLE_ISSUER=https://identity.example.test/realms/evaluation
 export AG_CONSOLE_CLIENT_ID=thinkpixelag-console
 export AG_CONSOLE_AUDIENCE=thinkpixelag
-# Optional: private CA trust and a nondefault verified tenant claim.
+# Optional: private CA trust, nondefault tenant claim, and upstream request timeout (1–120s, default 8).
 export AG_CONSOLE_CA_FILE=/absolute/path/to/ca.pem
 export AG_CONSOLE_TENANT_CLAIM=tenant_id
+export AG_CONSOLE_UPSTREAM_TIMEOUT=8
 ```
 
 Use Python 3.13. From the repository root:

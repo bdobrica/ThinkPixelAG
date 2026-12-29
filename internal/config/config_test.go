@@ -377,7 +377,7 @@ func TestEvidenceSinkConfigurationAndRedaction(t *testing.T) {
 	c.Database.URL = NewSecret("postgres://db.example/service")
 	c.OIDC.IssuerURL = "https://id.example/issuer"
 	c.OIDC.Audience = "thinkpixelag"
-	c.Evidence = EvidenceConfig{SinkID: "independent-compliance", Endpoint: "https://evidence.example/v1/events", BearerToken: NewSecret("sink-secret"), Timeout: time.Second, MaxResponseBytes: 4096}
+	c.Evidence = EvidenceConfig{SinkID: "independent-compliance", Endpoint: "https://evidence.example/v1/events", BearerToken: NewSecret("sink-secret"), Timeout: time.Second, RetryInterval: time.Second, MaxResponseBytes: 4096}
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -492,5 +492,126 @@ func TestRuntimeCursorKeyRequiresPairedConfiguration(t *testing.T) {
 				t.Fatal("runtime settings were not loaded")
 			}
 		})
+	}
+}
+
+func TestLoadInlineRuntimeSettingsFromEnvAndConfigFile(t *testing.T) {
+	t.Parallel()
+	key := strings.Repeat("k", 32)
+
+	// Pure environment variable configuration (no runtime file, no deployment file).
+	env := validEnvironment()
+	env["THINKPIXELAG_CURSOR_HMAC_KEY"] = key
+	env["THINKPIXELAG_RUNTIME_POLICY_CHANNEL"] = "stable"
+	env["THINKPIXELAG_RUNTIME_AUTHORITY_CONSTRAINTS"] = `{"max_execution_time_seconds":300,"max_tool_calls":2}`
+	env["THINKPIXELAG_RUNTIME_TRUSTED_ADDRESS"] = ":8443"
+	env["THINKPIXELAG_RUNTIME_TLS_CERTIFICATE"] = "/tls/server.crt"
+	env["THINKPIXELAG_RUNTIME_TLS_KEY"] = "/tls/server.key"
+	env["THINKPIXELAG_RUNTIME_CLIENT_CA"] = "/tls/ca.crt"
+	env["THINKPIXELAG_RUNTIME_WORKLOAD_BINDINGS"] = "/etc/thinkpixelag/bindings.json"
+	env["THINKPIXELAG_RUNTIME_LOCAL_POLICY_KEY"] = "/keys/local.seed"
+	env["THINKPIXELAG_RUNTIME_ROLE_MAPPINGS_MODE"] = "api"
+	env["THINKPIXELAG_RUNTIME_INTEGRATIONS_MODE"] = "api"
+	env["THINKPIXELAG_RUNTIME_OPA_ALLOWED_ORIGINS"] = "http://127.0.0.1:8181,https://opa.example"
+	env["THINKPIXELAG_RUNTIME_OPA_SECRET_FILES"] = "primary=/secrets/opa.token"
+
+	c, err := load(nil, env)
+	if err != nil {
+		t.Fatalf("inline env runtime load() error = %v", err)
+	}
+	if !c.RuntimeEnabled() || c.Runtime.PolicyChannel != "stable" || len(c.Runtime.OPAAllowedOrigins) != 2 || c.Runtime.OPASecretFiles["primary"] != "/secrets/opa.token" {
+		t.Fatalf("inline env runtime config = %#v", c.Runtime)
+	}
+
+	// Single JSON deployment file configuration selected via --config-file flag.
+	cfgPath := filepath.Join(t.TempDir(), "deployment.json")
+	if err := os.WriteFile(cfgPath, []byte(`{
+		"runtime_policy_channel": "canary",
+		"runtime_authority_constraints": {"max_execution_time_seconds": 600, "max_llm_tokens": 5000},
+		"runtime_opa_allowed_origins": ["http://127.0.0.1:8181"],
+		"runtime_opa_secret_files": {"primary": "/secrets/opa.token"},
+		"opa_max_connections": 64,
+		"operational_metrics_interval": "30s",
+		"evidence_retry_interval": "2s",
+		"idempotency_lease": "2m",
+		"idempotency_ttl": "12h",
+		"stream_heartbeat_interval": "20s",
+		"stream_poll_interval": "500ms",
+		"stream_write_timeout": "10s",
+		"stream_max_events": 50000,
+		"revocation_cursor_retention": "12h"
+	}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	fileEnv := validEnvironment()
+	fileEnv["THINKPIXELAG_CURSOR_HMAC_KEY"] = key
+	fc, err := load([]string{"--config-file=" + cfgPath, "--opa-max-connections=48"}, fileEnv)
+	if err != nil {
+		t.Fatalf("single-file config load() error = %v", err)
+	}
+	if fc.Runtime.PolicyChannel != "canary" || fc.OPA.MaxConnections != 48 ||
+		fc.Telemetry.OperationalMetricsInterval != 30*time.Second ||
+		fc.Evidence.RetryInterval != 2*time.Second ||
+		fc.Operations.IdempotencyLease != 2*time.Minute ||
+		fc.Operations.IdempotencyTTL != 12*time.Hour ||
+		fc.Operations.StreamHeartbeatInterval != 20*time.Second ||
+		fc.Operations.StreamPollInterval != 500*time.Millisecond ||
+		fc.Operations.StreamWriteTimeout != 10*time.Second ||
+		fc.Operations.StreamMaxEvents != 50000 ||
+		fc.Operations.RevocationCursorRetention != 12*time.Hour {
+		t.Fatalf("single-file config did not apply: %v", fc)
+	}
+
+	// Production rejects local policy key even when configured inline.
+	prodEnv := validEnvironment()
+	prodEnv["THINKPIXELAG_ENVIRONMENT"] = "production"
+	prodEnv["THINKPIXELAG_OPA_URL"] = "https://opa.example"
+	prodEnv["THINKPIXELAG_SIGNING_PROVIDER"] = "kms"
+	prodEnv["THINKPIXELAG_SIGNING_KEY_ID"] = "arn:example:kms:key/policy"
+	prodEnv["THINKPIXELAG_CURSOR_HMAC_KEY"] = key
+	prodEnv["THINKPIXELAG_RUNTIME_POLICY_CHANNEL"] = "stable"
+	prodEnv["THINKPIXELAG_RUNTIME_AUTHORITY_CONSTRAINTS"] = `{"max_llm_tokens":1000}`
+	prodEnv["THINKPIXELAG_RUNTIME_LOCAL_POLICY_KEY"] = "/keys/local.seed"
+	if _, err := load(nil, prodEnv); err == nil || !strings.Contains(err.Error(), "forbidden in production") {
+		t.Fatalf("expected production rejection for local policy key, got %v", err)
+	}
+}
+
+func TestValidateRejectsOutOfRangeOperationalSettings(t *testing.T) {
+	t.Parallel()
+	c := Defaults()
+	c.Database.URL = NewSecret("postgres://db.example/service")
+	c.OIDC.IssuerURL = "https://id.example/issuer"
+	c.OIDC.Audience = "thinkpixelag"
+	c.OPA.MaxConnections = 0
+	c.Telemetry.OperationalMetricsInterval = 500 * time.Millisecond
+	c.Evidence.RetryInterval = 50 * time.Millisecond
+	c.Operations.IdempotencyLease = 500 * time.Millisecond
+	c.Operations.IdempotencyTTL = 10 * time.Second
+	c.Operations.StreamHeartbeatInterval = 500 * time.Millisecond
+	c.Operations.StreamPollInterval = 2 * time.Minute
+	c.Operations.StreamWriteTimeout = 50 * time.Millisecond
+	c.Operations.StreamMaxEvents = 0
+	c.Operations.RevocationCursorRetention = 10 * time.Second
+
+	err := c.Validate()
+	if err == nil {
+		t.Fatal("Validate accepted out-of-range operational settings")
+	}
+	for _, want := range []string{
+		"OPA max connections",
+		"operational metrics interval",
+		"evidence retry interval",
+		"idempotency lease",
+		"idempotency TTL",
+		"stream heartbeat interval",
+		"stream poll interval",
+		"stream write timeout",
+		"stream max events",
+		"revocation cursor retention",
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error missing %q: %v", want, err)
+		}
 	}
 }

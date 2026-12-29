@@ -41,6 +41,7 @@ class Settings:
     audience: str
     ca_file: str | None = None
     tenant_claim: str = "tenant_id"
+    upstream_timeout: float = 8.0
 
     def __post_init__(self):
         origin(self.public_origin)
@@ -49,17 +50,49 @@ class Settings:
         origin(f"{u.scheme}://{u.netloc}")
         if u.query or u.fragment or u.path.endswith("/") or not self.client_id or not self.audience:
             raise ValueError("Invalid issuer/client/audience configuration")
+        if isinstance(self.upstream_timeout, bool) or not 1.0 <= float(self.upstream_timeout) <= 120.0:
+            raise ValueError("upstream_timeout must be between 1 and 120 seconds")
 
     @classmethod
-    def environment(cls):
-        return cls(*(os.environ["AG_CONSOLE_" + k] for k in ("PUBLIC_ORIGIN", "AG_ORIGIN", "ISSUER", "CLIENT_ID", "AUDIENCE")),
-                   ca_file=os.environ.get("AG_CONSOLE_CA_FILE"), tenant_claim=os.environ.get("AG_CONSOLE_TENANT_CLAIM", "tenant_id"))
+    def environment(cls, environ=None):
+        env = os.environ if environ is None else environ
+        values = {}
+        config_path = env.get("AG_CONSOLE_CONFIG_FILE")
+        if config_path:
+            allowed = {"public_origin", "ag_origin", "issuer", "client_id", "audience", "ca_file", "tenant_claim", "upstream_timeout"}
+            with open(config_path, "rb") as stream:
+                raw = stream.read(65537)
+            if len(raw) > 65536:
+                raise ValueError("Console configuration file exceeds 64 KiB")
+            loaded = json.loads(raw.decode("utf-8"))
+            if not isinstance(loaded, dict) or set(loaded) - allowed:
+                raise ValueError("Console configuration file must be a JSON object with known settings")
+            values.update(loaded)
+        for key in ("public_origin", "ag_origin", "issuer", "client_id", "audience", "ca_file", "tenant_claim", "upstream_timeout"):
+            env_name = "AG_CONSOLE_" + key.upper()
+            if env_name in env:
+                values[key] = env[env_name]
+        timeout_raw = values.get("upstream_timeout", 8.0)
+        if isinstance(timeout_raw, bool):
+            raise ValueError("upstream_timeout must be a number")
+        timeout = float(timeout_raw)
+        return cls(
+            public_origin=values["public_origin"],
+            ag_origin=values["ag_origin"],
+            issuer=values["issuer"],
+            client_id=values["client_id"],
+            audience=values["audience"],
+            ca_file=values.get("ca_file") or None,
+            tenant_claim=values.get("tenant_claim") or "tenant_id",
+            upstream_timeout=timeout,
+        )
 
 
 class Transport:
     def __init__(self, settings, adapter=None):
         self.context = ssl.create_default_context(cafile=settings.ca_file)
         self.adapter = adapter
+        self.upstream_timeout = float(settings.upstream_timeout)
 
     async def json(self, url, method="GET", *, token=None, body=None, form=None, key=None):
         headers = {"Accept": "application/json"}
@@ -68,10 +101,10 @@ class Transport:
         if key:
             headers["Idempotency-Key"] = key
         try:
-            async with asyncio.timeout(12):
+            async with asyncio.timeout(self.upstream_timeout + 4):
                 # No persistent cookie jar, redirects, proxies or caller-supplied URLs.
                 async with httpx.AsyncClient(verify=self.context, transport=self.adapter, trust_env=False,
-                                             follow_redirects=False, timeout=8) as client:
+                                             follow_redirects=False, timeout=self.upstream_timeout) as client:
                     async with client.stream(method, url, headers=headers, json=body, data=form) as r:
                         if r.status_code not in (200, 201):
                             messages = {400: "AG rejected the input. Check the source and fields.", 401: "Authentication expired. Sign in again.",

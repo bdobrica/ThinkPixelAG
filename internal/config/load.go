@@ -1,6 +1,8 @@
 package config
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -18,6 +20,18 @@ const (
 
 var publicSettings = map[string]func(*Config, string) error{
 	"THINKPIXELAG_RUNTIME_FILE":                      setString(func(c *Config) *string { return &c.RuntimeFile }),
+	"THINKPIXELAG_RUNTIME_POLICY_CHANNEL":            setString(func(c *Config) *string { return &c.Runtime.PolicyChannel }),
+	"THINKPIXELAG_RUNTIME_AUTHORITY_CONSTRAINTS":     setAuthorityConstraints,
+	"THINKPIXELAG_RUNTIME_TRUSTED_ADDRESS":           setString(func(c *Config) *string { return &c.Runtime.TrustedAddress }),
+	"THINKPIXELAG_RUNTIME_TLS_CERTIFICATE":           setString(func(c *Config) *string { return &c.Runtime.TLSCertificate }),
+	"THINKPIXELAG_RUNTIME_TLS_KEY":                   setString(func(c *Config) *string { return &c.Runtime.TLSKey }),
+	"THINKPIXELAG_RUNTIME_CLIENT_CA":                 setString(func(c *Config) *string { return &c.Runtime.ClientCA }),
+	"THINKPIXELAG_RUNTIME_WORKLOAD_BINDINGS":         setString(func(c *Config) *string { return &c.Runtime.WorkloadBindings }),
+	"THINKPIXELAG_RUNTIME_LOCAL_POLICY_KEY":          setString(func(c *Config) *string { return &c.Runtime.LocalPolicyKey }),
+	"THINKPIXELAG_RUNTIME_ROLE_MAPPINGS_MODE":        setString(func(c *Config) *string { return &c.Runtime.RoleMappingsMode }),
+	"THINKPIXELAG_RUNTIME_INTEGRATIONS_MODE":         setString(func(c *Config) *string { return &c.Runtime.IntegrationsMode }),
+	"THINKPIXELAG_RUNTIME_OPA_ALLOWED_ORIGINS":       setStringList(func(c *Config) *[]string { return &c.Runtime.OPAAllowedOrigins }),
+	"THINKPIXELAG_RUNTIME_OPA_SECRET_FILES":          setStringMap(func(c *Config) *map[string]string { return &c.Runtime.OPASecretFiles }),
 	"THINKPIXELAG_ENVIRONMENT":                       setEnvironment,
 	"THINKPIXELAG_TOOL_AUTHORIZATION_READ_TTL":       setDuration(func(c *Config) *time.Duration { return &c.ToolAuthorizationReadTTL }),
 	"THINKPIXELAG_HTTP_ADDRESS":                      setString(func(c *Config) *string { return &c.HTTP.Address }),
@@ -43,7 +57,9 @@ var publicSettings = map[string]func(*Config, string) error{
 	"THINKPIXELAG_OPA_TIMEOUT":                       setDuration(func(c *Config) *time.Duration { return &c.OPA.Timeout }),
 	"THINKPIXELAG_OPA_DECISION_MAX_TTL":              setDuration(func(c *Config) *time.Duration { return &c.OPA.DecisionMaxTTL }),
 	"THINKPIXELAG_OPA_BUNDLE_MAX_AGE":                setDuration(func(c *Config) *time.Duration { return &c.OPA.BundleMaxAge }),
+	"THINKPIXELAG_OPA_MAX_CONNECTIONS":               setInt(func(c *Config) *int { return &c.OPA.MaxConnections }),
 	"THINKPIXELAG_METRICS_ENABLED":                   setBool(func(c *Config) *bool { return &c.Telemetry.MetricsEnabled }),
+	"THINKPIXELAG_OPERATIONAL_METRICS_INTERVAL":      setDuration(func(c *Config) *time.Duration { return &c.Telemetry.OperationalMetricsInterval }),
 	"THINKPIXELAG_TRACING_MODE":                      setString(func(c *Config) *string { return &c.Telemetry.TracingMode }),
 	"THINKPIXELAG_SERVICE_NAME":                      setString(func(c *Config) *string { return &c.Telemetry.ServiceName }),
 	"THINKPIXELAG_OTLP_ENDPOINT":                     setString(func(c *Config) *string { return &c.Telemetry.OTLPEndpoint }),
@@ -69,7 +85,15 @@ var publicSettings = map[string]func(*Config, string) error{
 	"THINKPIXELAG_EVIDENCE_SINK_ID":                  setString(func(c *Config) *string { return &c.Evidence.SinkID }),
 	"THINKPIXELAG_EVIDENCE_ENDPOINT":                 setString(func(c *Config) *string { return &c.Evidence.Endpoint }),
 	"THINKPIXELAG_EVIDENCE_TIMEOUT":                  setDuration(func(c *Config) *time.Duration { return &c.Evidence.Timeout }),
+	"THINKPIXELAG_EVIDENCE_RETRY_INTERVAL":           setDuration(func(c *Config) *time.Duration { return &c.Evidence.RetryInterval }),
 	"THINKPIXELAG_EVIDENCE_MAX_RESPONSE_BYTES":       setInt64(func(c *Config) *int64 { return &c.Evidence.MaxResponseBytes }),
+	"THINKPIXELAG_IDEMPOTENCY_LEASE":                 setDuration(func(c *Config) *time.Duration { return &c.Operations.IdempotencyLease }),
+	"THINKPIXELAG_IDEMPOTENCY_TTL":                   setDuration(func(c *Config) *time.Duration { return &c.Operations.IdempotencyTTL }),
+	"THINKPIXELAG_STREAM_HEARTBEAT_INTERVAL":         setDuration(func(c *Config) *time.Duration { return &c.Operations.StreamHeartbeatInterval }),
+	"THINKPIXELAG_STREAM_POLL_INTERVAL":              setDuration(func(c *Config) *time.Duration { return &c.Operations.StreamPollInterval }),
+	"THINKPIXELAG_STREAM_WRITE_TIMEOUT":              setDuration(func(c *Config) *time.Duration { return &c.Operations.StreamWriteTimeout }),
+	"THINKPIXELAG_STREAM_MAX_EVENTS":                 setInt(func(c *Config) *int { return &c.Operations.StreamMaxEvents }),
+	"THINKPIXELAG_REVOCATION_CURSOR_RETENTION":       setDuration(func(c *Config) *time.Duration { return &c.Operations.RevocationCursorRetention }),
 }
 
 var secretSettings = map[string]func(*Config, string) error{
@@ -89,8 +113,12 @@ func Load(args []string) (Config, error) {
 
 func load(args []string, environment map[string]string) (Config, error) {
 	c := Defaults()
-	if path, set := environment[configFileEnv]; set {
-		if err := applyFile(&c, path); err != nil {
+	configPath, hasConfigPath := environment[configFileEnv]
+	if flagPath, ok := extractConfigFileFlag(args); ok {
+		configPath, hasConfigPath = flagPath, true
+	}
+	if hasConfigPath {
+		if err := applyFile(&c, configPath); err != nil {
 			return Config{}, err
 		}
 	}
@@ -104,6 +132,28 @@ func load(args []string, environment map[string]string) (Config, error) {
 		return Config{}, err
 	}
 	return c, nil
+}
+
+func extractConfigFileFlag(args []string) (string, bool) {
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" {
+			break
+		}
+		if arg == "--config-file" || arg == "-config-file" {
+			if i+1 < len(args) {
+				return args[i+1], true
+			}
+			return "", false
+		}
+		if value, ok := strings.CutPrefix(arg, "--config-file="); ok {
+			return value, true
+		}
+		if value, ok := strings.CutPrefix(arg, "-config-file="); ok {
+			return value, true
+		}
+	}
+	return "", false
 }
 
 func environmentMap(entries []string) map[string]string {
@@ -147,6 +197,25 @@ func applyFlags(c *Config, args []string) error {
 	fs := flag.NewFlagSet("thinkpixelag", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 
+	var configFileFlag string
+	fs.StringVar(&configFileFlag, "config-file", "", "optional JSON deployment configuration file")
+	fs.StringVar(&c.RuntimeFile, "runtime-file", c.RuntimeFile, "optional governed runtime JSON configuration file")
+	fs.StringVar(&c.Runtime.PolicyChannel, "runtime-policy-channel", c.Runtime.PolicyChannel, "governed runtime policy channel")
+	fs.Var(funcValue(func(v string) error { return setAuthorityConstraints(c, v) }), "runtime-authority-constraints", "governed runtime admission ceilings as JSON object")
+	fs.StringVar(&c.Runtime.TrustedAddress, "runtime-trusted-address", c.Runtime.TrustedAddress, "trusted mTLS listen address")
+	fs.StringVar(&c.Runtime.TLSCertificate, "runtime-tls-certificate", c.Runtime.TLSCertificate, "trusted listener TLS certificate file")
+	fs.StringVar(&c.Runtime.TLSKey, "runtime-tls-key", c.Runtime.TLSKey, "trusted listener TLS private key file")
+	fs.StringVar(&c.Runtime.ClientCA, "runtime-client-ca", c.Runtime.ClientCA, "trusted listener client CA bundle file")
+	fs.StringVar(&c.Runtime.WorkloadBindings, "runtime-workload-bindings", c.Runtime.WorkloadBindings, "trusted listener workload identity bindings file")
+	fs.StringVar(&c.Runtime.LocalPolicyKey, "runtime-local-policy-key", c.Runtime.LocalPolicyKey, "local-development Ed25519 signing seed file")
+	fs.StringVar(&c.Runtime.RoleMappingsMode, "runtime-role-mappings-mode", c.Runtime.RoleMappingsMode, "role mappings ownership mode: file or api")
+	fs.StringVar(&c.Runtime.IntegrationsMode, "runtime-integrations-mode", c.Runtime.IntegrationsMode, "OPA integrations ownership mode: file or api")
+	fs.Var(funcValue(func(v string) error {
+		return setStringList(func(cfg *Config) *[]string { return &cfg.Runtime.OPAAllowedOrigins })(c, v)
+	}), "runtime-opa-allowed-origins", "allowed OPA origins as comma-separated list or JSON array")
+	fs.Var(funcValue(func(v string) error {
+		return setStringMap(func(cfg *Config) *map[string]string { return &cfg.Runtime.OPASecretFiles })(c, v)
+	}), "runtime-opa-secret-files", "OPA secret alias-to-file mappings as JSON object or alias=path pairs")
 	fs.Var((*environmentValue)(&c.Environment), "environment", "deployment posture: local, test, or production")
 	fs.StringVar(&c.HTTP.Address, "http-address", c.HTTP.Address, "HTTP listen address")
 	fs.IntVar(&c.HTTP.MaxHeaderBytes, "http-max-header-bytes", c.HTTP.MaxHeaderBytes, "maximum HTTP request header bytes")
@@ -172,7 +241,9 @@ func applyFlags(c *Config, args []string) error {
 	fs.DurationVar(&c.OPA.Timeout, "opa-timeout", c.OPA.Timeout, "OPA request timeout")
 	fs.DurationVar(&c.OPA.DecisionMaxTTL, "opa-decision-max-ttl", c.OPA.DecisionMaxTTL, "maximum cacheable policy decision lifetime")
 	fs.DurationVar(&c.OPA.BundleMaxAge, "opa-bundle-max-age", c.OPA.BundleMaxAge, "maximum local active-policy metadata age")
+	fs.IntVar(&c.OPA.MaxConnections, "opa-max-connections", c.OPA.MaxConnections, "maximum OPA HTTP connections per host")
 	fs.BoolVar(&c.Telemetry.MetricsEnabled, "metrics-enabled", c.Telemetry.MetricsEnabled, "enable Prometheus metrics")
+	fs.DurationVar(&c.Telemetry.OperationalMetricsInterval, "operational-metrics-interval", c.Telemetry.OperationalMetricsInterval, "operational metrics refresh interval")
 	fs.StringVar(&c.Telemetry.TracingMode, "tracing-mode", c.Telemetry.TracingMode, "tracing mode: noop or otlp")
 	fs.StringVar(&c.Telemetry.ServiceName, "service-name", c.Telemetry.ServiceName, "OpenTelemetry service name")
 	fs.StringVar(&c.Telemetry.OTLPEndpoint, "otlp-endpoint", c.Telemetry.OTLPEndpoint, "OTLP/HTTP collector base URL")
@@ -198,7 +269,15 @@ func applyFlags(c *Config, args []string) error {
 	fs.StringVar(&c.Evidence.SinkID, "evidence-sink-id", c.Evidence.SinkID, "stable independent evidence sink identifier")
 	fs.StringVar(&c.Evidence.Endpoint, "evidence-endpoint", c.Evidence.Endpoint, "authenticated evidence export endpoint")
 	fs.DurationVar(&c.Evidence.Timeout, "evidence-timeout", c.Evidence.Timeout, "evidence export request timeout")
+	fs.DurationVar(&c.Evidence.RetryInterval, "evidence-retry-interval", c.Evidence.RetryInterval, "evidence export idle/error retry interval")
 	fs.Int64Var(&c.Evidence.MaxResponseBytes, "evidence-max-response-bytes", c.Evidence.MaxResponseBytes, "maximum evidence receipt size")
+	fs.DurationVar(&c.Operations.IdempotencyLease, "idempotency-lease", c.Operations.IdempotencyLease, "idempotency acquisition lease duration")
+	fs.DurationVar(&c.Operations.IdempotencyTTL, "idempotency-ttl", c.Operations.IdempotencyTTL, "idempotency response retention duration")
+	fs.DurationVar(&c.Operations.StreamHeartbeatInterval, "stream-heartbeat-interval", c.Operations.StreamHeartbeatInterval, "SSE heartbeat interval")
+	fs.DurationVar(&c.Operations.StreamPollInterval, "stream-poll-interval", c.Operations.StreamPollInterval, "SSE database poll interval")
+	fs.DurationVar(&c.Operations.StreamWriteTimeout, "stream-write-timeout", c.Operations.StreamWriteTimeout, "SSE write deadline")
+	fs.IntVar(&c.Operations.StreamMaxEvents, "stream-max-events", c.Operations.StreamMaxEvents, "maximum retained Run events per stream replay")
+	fs.DurationVar(&c.Operations.RevocationCursorRetention, "revocation-cursor-retention", c.Operations.RevocationCursorRetention, "revocation distribution cursor retention duration")
 
 	if err := fs.Parse(args); err != nil {
 		return fmt.Errorf("parse flags: %w", err)
@@ -303,6 +382,99 @@ func setInt64(destination func(*Config) *int64) func(*Config, string) error {
 		parsed, err := strconv.ParseInt(value, 10, 64)
 		if err != nil {
 			return errors.New("must be an integer")
+		}
+		*destination(c) = parsed
+		return nil
+	}
+}
+
+type funcValue func(string) error
+
+func (f funcValue) String() string     { return "" }
+func (f funcValue) Set(v string) error { return f(v) }
+
+func setAuthorityConstraints(c *Config, value string) error {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		c.Runtime.AuthorityConstraints = nil
+		return nil
+	}
+	decoder := json.NewDecoder(bytes.NewReader([]byte(trimmed)))
+	decoder.UseNumber()
+	var parsed map[string]any
+	if err := decoder.Decode(&parsed); err != nil || parsed == nil {
+		return errors.New("must be a JSON object of integer admission ceilings")
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		return errors.New("must not contain trailing data")
+	}
+	c.Runtime.AuthorityConstraints = parsed
+	return nil
+}
+
+func setStringList(destination func(*Config) *[]string) func(*Config, string) error {
+	return func(c *Config, value string) error {
+		trimmed := strings.TrimSpace(value)
+		if trimmed == "" {
+			*destination(c) = nil
+			return nil
+		}
+		if strings.HasPrefix(trimmed, "[") {
+			decoder := json.NewDecoder(bytes.NewReader([]byte(trimmed)))
+			var parsed []string
+			if err := decoder.Decode(&parsed); err != nil {
+				return errors.New("must be a JSON array of strings or comma-separated list")
+			}
+			if err := decoder.Decode(new(any)); err != io.EOF {
+				return errors.New("must not contain trailing data")
+			}
+			*destination(c) = parsed
+			return nil
+		}
+		parts := strings.Split(trimmed, ",")
+		out := make([]string, 0, len(parts))
+		for _, part := range parts {
+			item := strings.TrimSpace(part)
+			if item == "" {
+				return errors.New("must not contain empty entries")
+			}
+			out = append(out, item)
+		}
+		*destination(c) = out
+		return nil
+	}
+}
+
+func setStringMap(destination func(*Config) *map[string]string) func(*Config, string) error {
+	return func(c *Config, value string) error {
+		trimmed := strings.TrimSpace(value)
+		if trimmed == "" {
+			*destination(c) = nil
+			return nil
+		}
+		if strings.HasPrefix(trimmed, "{") {
+			decoder := json.NewDecoder(bytes.NewReader([]byte(trimmed)))
+			var parsed map[string]string
+			if err := decoder.Decode(&parsed); err != nil {
+				return errors.New("must be a JSON object of string values or comma-separated key=value pairs")
+			}
+			if err := decoder.Decode(new(any)); err != io.EOF {
+				return errors.New("must not contain trailing data")
+			}
+			*destination(c) = parsed
+			return nil
+		}
+		parsed := make(map[string]string)
+		for _, entry := range strings.Split(trimmed, ",") {
+			k, v, ok := strings.Cut(strings.TrimSpace(entry), "=")
+			k, v = strings.TrimSpace(k), strings.TrimSpace(v)
+			if !ok || k == "" || v == "" {
+				return errors.New("must be a JSON object of string values or comma-separated key=value pairs")
+			}
+			if _, exists := parsed[k]; exists {
+				return fmt.Errorf("duplicate key %s", k)
+			}
+			parsed[k] = v
 		}
 		*destination(c) = parsed
 		return nil

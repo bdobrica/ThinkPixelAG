@@ -19,7 +19,11 @@ var version = "dev"
 var revision = "unknown"
 
 func main() {
-	directory := flag.String("directory", "/migrations", "immutable migration directory")
+	defaultDirectory := os.Getenv("THINKPIXELAG_MIGRATIONS_DIRECTORY")
+	if defaultDirectory == "" {
+		defaultDirectory = "/migrations"
+	}
+	directory := flag.String("directory", defaultDirectory, "immutable migration directory")
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

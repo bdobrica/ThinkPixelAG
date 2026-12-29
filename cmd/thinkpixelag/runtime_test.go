@@ -81,3 +81,35 @@ func TestRuntimeSecretsRemainRedacted(t *testing.T) {
 		t.Fatal("cursor key leaked")
 	}
 }
+
+func TestResolveRuntimeSettingsInlineAndFileOverride(t *testing.T) {
+	// Inline runtime configuration without a runtime file.
+	inline := config.Defaults()
+	inline.Runtime = config.RuntimeConfig{
+		PolicyChannel:        "stable",
+		AuthorityConstraints: map[string]any{"max_llm_tokens": json.Number("2000")},
+	}
+	resolved, err := resolveRuntimeSettings(inline)
+	if err != nil {
+		t.Fatalf("resolveRuntimeSettings(inline) error = %v", err)
+	}
+	if resolved.PolicyChannel != "stable" || resolved.RoleMappingsMode != "file" || resolved.IntegrationsMode != "file" {
+		t.Fatalf("unexpected resolved inline runtime: %#v", resolved)
+	}
+
+	// Runtime file overlaid by explicit inline settings.
+	file := filepath.Join(t.TempDir(), "runtime.json")
+	if err := os.WriteFile(file, []byte(`{"policy_channel":"stable","authority_constraints":{"max_llm_tokens":1000}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	overlaid := config.Defaults()
+	overlaid.RuntimeFile = file
+	overlaid.Runtime.PolicyChannel = "canary"
+	resolved, err = resolveRuntimeSettings(overlaid)
+	if err != nil {
+		t.Fatalf("resolveRuntimeSettings(overlaid) error = %v", err)
+	}
+	if resolved.PolicyChannel != "canary" || resolved.AuthorityConstraints["max_llm_tokens"].(json.Number).String() != "1000" {
+		t.Fatalf("overlay did not preserve file ceilings and apply channel override: %#v", resolved)
+	}
+}

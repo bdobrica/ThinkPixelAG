@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"net"
 	"net/http"
 	"os"
 	"strings"
@@ -50,47 +49,76 @@ type runtimeSettings struct {
 }
 
 func readRuntimeSettings(path string) (runtimeSettings, error) {
+	settings := config.Defaults()
+	settings.RuntimeFile = path
+	return resolveRuntimeSettings(settings)
+}
+
+func resolveRuntimeSettings(settings config.Config) (runtimeSettings, error) {
 	var c runtimeSettings
-	if err := readRuntimeJSON(path, &c); err != nil {
-		return c, err
+	if settings.RuntimeFile != "" {
+		if err := readRuntimeJSON(settings.RuntimeFile, &c); err != nil {
+			return c, err
+		}
+	}
+	r := settings.Runtime
+	if r.PolicyChannel != "" {
+		c.PolicyChannel = r.PolicyChannel
+	}
+	if len(r.AuthorityConstraints) > 0 {
+		c.AuthorityConstraints = r.AuthorityConstraints
+	}
+	if r.TrustedAddress != "" {
+		c.TrustedAddress = r.TrustedAddress
+	}
+	if r.TLSCertificate != "" {
+		c.TLSCertificate = r.TLSCertificate
+	}
+	if r.TLSKey != "" {
+		c.TLSKey = r.TLSKey
+	}
+	if r.ClientCA != "" {
+		c.ClientCA = r.ClientCA
+	}
+	if r.WorkloadBindings != "" {
+		c.WorkloadBindings = r.WorkloadBindings
+	}
+	if r.LocalPolicyKey != "" {
+		c.LocalPolicyKey = r.LocalPolicyKey
+	}
+	if r.RoleMappingsMode != "" {
+		c.RoleMappingsMode = r.RoleMappingsMode
+	}
+	if r.IntegrationsMode != "" {
+		c.IntegrationsMode = r.IntegrationsMode
+	}
+	if len(r.OPAAllowedOrigins) > 0 {
+		c.OPAAllowedOrigins = r.OPAAllowedOrigins
+	}
+	if len(r.OPASecretFiles) > 0 {
+		c.OPASecretFiles = r.OPASecretFiles
 	}
 	if c.IntegrationsMode == "" {
 		c.IntegrationsMode = "file"
 	}
-	if c.IntegrationsMode != "file" && c.IntegrationsMode != "api" {
-		return c, errors.New("invalid integrations mode")
-	}
-	if c.IntegrationsMode == "api" && (c.LocalPolicyKey == "" || len(c.OPAAllowedOrigins) == 0) {
-		return c, errors.New("API integrations require signed administration and destination allowlist")
-	}
 	if c.RoleMappingsMode == "" {
 		c.RoleMappingsMode = "file"
 	}
-	if c.RoleMappingsMode != "file" && c.RoleMappingsMode != "api" {
-		return c, errors.New("invalid role mappings mode")
-	}
-	if c.RoleMappingsMode == "api" && c.LocalPolicyKey == "" {
-		return c, errors.New("API role mappings require signed administration profile")
-	}
-	if c.PolicyChannel == "" || len(c.PolicyChannel) > 128 || len(c.AuthorityConstraints) == 0 {
-		return c, errors.New("runtime policy channel and admission ceilings are required")
-	}
-	allowed := map[string]bool{"max_execution_time_seconds": true, "max_budget_usd_microunits": true, "max_llm_tokens": true, "max_tool_calls": true, "max_tool_calls_per_minute": true, "max_active_children": true, "max_total_children": true, "max_delegation_depth": true}
-	for k, v := range c.AuthorityConstraints {
-		n, ok := v.(json.Number)
-		i, err := n.Int64()
-		if !ok || err != nil || !allowed[k] || i < 0 || i > 1<<53 || (k == "max_execution_time_seconds" && (i < 1 || i > 604800)) {
-			return c, errors.New("runtime admission ceiling is invalid")
-		}
-	}
-	trusted := c.TrustedAddress != "" || c.TLSCertificate != "" || c.TLSKey != "" || c.ClientCA != "" || c.WorkloadBindings != ""
-	if trusted && (c.TrustedAddress == "" || c.TLSCertificate == "" || c.TLSKey == "" || c.ClientCA == "" || c.WorkloadBindings == "") {
-		return c, errors.New("trusted runtime requires address, certificate, key, client CA and workload bindings")
-	}
-	if trusted {
-		if _, _, err := net.SplitHostPort(c.TrustedAddress); err != nil {
-			return c, errors.New("trusted runtime address is invalid")
-		}
+	if err := config.ValidateRuntimeConfig(config.RuntimeConfig{
+		PolicyChannel:        c.PolicyChannel,
+		AuthorityConstraints: c.AuthorityConstraints,
+		TrustedAddress:       c.TrustedAddress,
+		TLSCertificate:       c.TLSCertificate,
+		TLSKey:               c.TLSKey,
+		ClientCA:             c.ClientCA,
+		WorkloadBindings:     c.WorkloadBindings,
+		LocalPolicyKey:       c.LocalPolicyKey,
+		RoleMappingsMode:     c.RoleMappingsMode,
+		IntegrationsMode:     c.IntegrationsMode,
+		OPAAllowedOrigins:    c.OPAAllowedOrigins,
+		OPASecretFiles:       c.OPASecretFiles,
+	}, settings.Environment); err != nil {
+		return c, err
 	}
 	return c, nil
 }
@@ -354,7 +382,7 @@ func (r *runtimeRoutes) handler(ctx context.Context, name string, tenant domain.
 		if e != nil {
 			return nil, e
 		}
-		return httpserver.RunAdmissionHandler(r.verifier, &measuredAdmission{s, r.metrics}, idempotency, r.clock, httpserver.RunAdmissionHTTPConfig{AuthorityConstraints: r.runtime.AuthorityConstraints, SecurityState: live, Lease: time.Minute, TTL: 24 * time.Hour})
+		return httpserver.RunAdmissionHandler(r.verifier, &measuredAdmission{s, r.metrics}, idempotency, r.clock, httpserver.RunAdmissionHTTPConfig{AuthorityConstraints: r.runtime.AuthorityConstraints, SecurityState: live, Lease: r.settings.Operations.IdempotencyLease, TTL: r.settings.Operations.IdempotencyTTL})
 	case "query", "events":
 		s, e := application.NewRunQuery(repo, evaluator, r.clock)
 		if e != nil {
@@ -363,7 +391,7 @@ func (r *runtimeRoutes) handler(ctx context.Context, name string, tenant domain.
 		if name == "query" {
 			return httpserver.RunQueryHandler(r.verifier, s, live)
 		}
-		stream, e := application.NewRunEventStream(s, repo, 100000)
+		stream, e := application.NewRunEventStream(s, repo, int64(r.settings.Operations.StreamMaxEvents))
 		if e != nil {
 			return nil, e
 		}
@@ -371,19 +399,19 @@ func (r *runtimeRoutes) handler(ctx context.Context, name string, tenant domain.
 		if e != nil {
 			return nil, e
 		}
-		return httpserver.RunEventStreamHandler(r.verifier, stream, codec, live, httpserver.RunEventStreamOptions{HeartbeatInterval: 15 * time.Second, PollInterval: time.Second, WriteTimeout: 5 * time.Second})
+		return httpserver.RunEventStreamHandler(r.verifier, stream, codec, live, httpserver.RunEventStreamOptions{HeartbeatInterval: r.settings.Operations.StreamHeartbeatInterval, PollInterval: r.settings.Operations.StreamPollInterval, WriteTimeout: r.settings.Operations.StreamWriteTimeout})
 	case "signal":
 		s, e := application.NewRunSignalService(repo, evaluator, r.clock)
 		if e != nil {
 			return nil, e
 		}
-		return httpserver.RunSignalHandler(r.verifier, s, idempotency, r.clock, httpserver.RunSignalHTTPConfig{SecurityState: live, Lease: time.Minute, TTL: 24 * time.Hour})
+		return httpserver.RunSignalHandler(r.verifier, s, idempotency, r.clock, httpserver.RunSignalHTTPConfig{SecurityState: live, Lease: r.settings.Operations.IdempotencyLease, TTL: r.settings.Operations.IdempotencyTTL})
 	case "cancel":
 		s, e := application.NewRunCancellationService(repo, evaluator, r.clock)
 		if e != nil {
 			return nil, e
 		}
-		return httpserver.RunCancellationHandler(r.verifier, s, idempotency, r.clock, httpserver.RunCancellationHTTPConfig{SecurityState: live, Lease: time.Minute, TTL: 24 * time.Hour})
+		return httpserver.RunCancellationHandler(r.verifier, s, idempotency, r.clock, httpserver.RunCancellationHTTPConfig{SecurityState: live, Lease: r.settings.Operations.IdempotencyLease, TTL: r.settings.Operations.IdempotencyTTL})
 	case "extension":
 		s, e := application.NewResourceExtensionService(repo, evaluator, r.clock)
 		if e != nil {
@@ -417,7 +445,7 @@ func (r *runtimeRoutes) handler(ctx context.Context, name string, tenant domain.
 		}
 		return httpserver.ResourceSettlementHandler(r.workload, s, httpserver.ResourceSettlementHTTPConfig{SecurityState: live})
 	case "distribution":
-		s, e := application.NewRevocationDistribution(r.repositories, evaluator, r.clock, 24*time.Hour)
+		s, e := application.NewRevocationDistribution(r.repositories, evaluator, r.clock, r.settings.Operations.RevocationCursorRetention)
 		if e != nil {
 			return nil, e
 		}
@@ -425,7 +453,7 @@ func (r *runtimeRoutes) handler(ctx context.Context, name string, tenant domain.
 		if e != nil {
 			return nil, e
 		}
-		return httpserver.RevocationDistributionHandler(r.workload, s, codec, httpserver.RevocationStreamOptions{HeartbeatInterval: 15 * time.Second, PollInterval: time.Second, WriteTimeout: 5 * time.Second})
+		return httpserver.RevocationDistributionHandler(r.workload, s, codec, httpserver.RevocationStreamOptions{HeartbeatInterval: r.settings.Operations.StreamHeartbeatInterval, PollInterval: r.settings.Operations.StreamPollInterval, WriteTimeout: r.settings.Operations.StreamWriteTimeout})
 	}
 	return nil, errors.New("unknown runtime route")
 }
@@ -484,11 +512,14 @@ func (m *measuredAdmission) Admit(ctx context.Context, c application.AdmitRun) (
 }
 
 // Bound dependency sockets independently of incoming request/stream counts.
-func policyHTTPClient(timeout time.Duration) *http.Client {
+func policyHTTPClient(timeout time.Duration, maxConnections int) *http.Client {
+	if maxConnections <= 0 {
+		maxConnections = 32
+	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.MaxConnsPerHost = 32
-	transport.MaxIdleConnsPerHost = 32
-	transport.MaxIdleConns = 32
+	transport.MaxConnsPerHost = maxConnections
+	transport.MaxIdleConnsPerHost = maxConnections
+	transport.MaxIdleConns = maxConnections
 	transport.ResponseHeaderTimeout = timeout
 	return &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }

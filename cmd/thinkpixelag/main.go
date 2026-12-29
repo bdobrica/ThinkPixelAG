@@ -103,7 +103,7 @@ func run(ctx context.Context, args []string) error {
 	if err != nil {
 		return fmt.Errorf("initialize operational metrics: %w", err)
 	}
-	go operationalMetrics.Run(ctx, 15*time.Second)
+	go operationalMetrics.Run(ctx, settings.Telemetry.OperationalMetricsInterval)
 	securityReadiness, err := application.NewRuntimeSecurityReadiness(repositories, policyFreshness, revocationFreshness, clock, application.DefaultNormalWriteFreshness)
 	if err != nil {
 		return fmt.Errorf("initialize security readiness: %w", err)
@@ -131,8 +131,8 @@ func run(ctx context.Context, args []string) error {
 	}
 	var trustedServer *httpserver.Server
 	var trustedTLS *tls.Config
-	if settings.RuntimeFile != "" {
-		runtime, err := readRuntimeSettings(settings.RuntimeFile)
+	if settings.RuntimeEnabled() {
+		runtime, err := resolveRuntimeSettings(settings)
 		if err != nil {
 			return err
 		}
@@ -154,7 +154,7 @@ func run(ctx context.Context, args []string) error {
 				return m.Mappings, m.Revision, e
 			}
 		}
-		routes := &runtimeRoutes{settings: settings, runtime: runtime, repositories: repositories, policies: policyFreshness, verifier: verifier, clock: clock, metrics: metricSet, client: policyHTTPClient(settings.OPA.Timeout), readiness: securityReadiness}
+		routes := &runtimeRoutes{settings: settings, runtime: runtime, repositories: repositories, policies: policyFreshness, verifier: verifier, clock: clock, metrics: metricSet, client: policyHTTPClient(settings.OPA.Timeout, settings.OPA.MaxConnections), readiness: securityReadiness}
 		if runtime.LocalPolicyKey != "" {
 			if settings.Environment != config.EnvironmentLocal && settings.Environment != config.EnvironmentTest {
 				return fmt.Errorf("local policy administration is forbidden in production")
@@ -211,7 +211,7 @@ func run(ctx context.Context, args []string) error {
 					logger.Warn("evidence export retry", slog.String("category", "evidence_export"))
 				}
 				if err != nil || !exported {
-					timer := time.NewTimer(time.Second)
+					timer := time.NewTimer(settings.Evidence.RetryInterval)
 					select {
 					case <-workerCtx.Done():
 						timer.Stop()

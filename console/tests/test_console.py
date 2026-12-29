@@ -152,6 +152,32 @@ class ConsoleTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 Settings(SETTINGS.public_origin, bad, SETTINGS.issuer, 'console', 'ag')
 
+    def test_settings_config_file_and_env_override(self):
+        import tempfile, os
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = os.path.join(tmp, 'console.json')
+            with open(cfg, 'w', encoding='utf-8') as f:
+                json.dump({
+                    'public_origin': 'https://console.test',
+                    'ag_origin': 'https://ag.file.test',
+                    'issuer': 'https://id.test',
+                    'client_id': 'console',
+                    'audience': 'ag',
+                    'upstream_timeout': 25,
+                }, f)
+            loaded = Settings.environment({
+                'AG_CONSOLE_CONFIG_FILE': cfg,
+                'AG_CONSOLE_AG_ORIGIN': 'https://ag.env.test',
+            })
+            self.assertEqual(loaded.ag_origin, 'https://ag.env.test')
+            self.assertEqual(loaded.upstream_timeout, 25.0)
+            with open(cfg, 'w', encoding='utf-8') as f:
+                json.dump({'unknown_key': 'bad'}, f)
+            with self.assertRaises(ValueError):
+                Settings.environment({'AG_CONSOLE_CONFIG_FILE': cfg})
+            with self.assertRaises(ValueError):
+                Settings(SETTINGS.public_origin, SETTINGS.ag_origin, SETTINGS.issuer, 'console', 'ag', upstream_timeout=0)
+
 
 if __name__ == '__main__':
     unittest.main()

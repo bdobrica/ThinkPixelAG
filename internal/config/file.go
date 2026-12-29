@@ -13,6 +13,12 @@ import (
 
 const maxConfigFileBytes = 1 << 20
 
+var structuredFileSettings = map[string]bool{
+	"THINKPIXELAG_RUNTIME_AUTHORITY_CONSTRAINTS": true,
+	"THINKPIXELAG_RUNTIME_OPA_ALLOWED_ORIGINS":   true,
+	"THINKPIXELAG_RUNTIME_OPA_SECRET_FILES":      true,
+}
+
 func applyFile(c *Config, path string) error {
 	info, err := os.Stat(path)
 	if err != nil || !info.Mode().IsRegular() {
@@ -60,6 +66,15 @@ func applyFile(c *Config, path string) error {
 			text = v.String()
 		case bool:
 			text = strconv.FormatBool(v)
+		case map[string]any, []any:
+			if !structuredFileSettings[envName] {
+				return fmt.Errorf("deployment configuration %s must have a string, number, or boolean value", name)
+			}
+			encoded, err := json.Marshal(v)
+			if err != nil {
+				return fmt.Errorf("deployment configuration %s contains invalid JSON", name)
+			}
+			text = string(encoded)
 		default:
 			return fmt.Errorf("deployment configuration %s must have a string, number, or boolean value", name)
 		}

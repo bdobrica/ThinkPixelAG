@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"net"
@@ -30,11 +31,19 @@ func newValidationError(problems []string) error {
 // transport requirements without performing network I/O.
 func (c Config) Validate() error {
 	var problems []string
-	if c.RuntimeFile != "" && len(c.CursorKey.Value()) < 32 {
+	runtimeEnabled := c.RuntimeEnabled()
+	if runtimeEnabled && len(c.CursorKey.Value()) < 32 {
 		problems = append(problems, "runtime requires a cursor HMAC key of at least 32 bytes")
 	}
-	if c.RuntimeFile == "" && c.CursorKey.IsSet() {
-		problems = append(problems, "cursor HMAC key requires a runtime file")
+	if !runtimeEnabled && c.CursorKey.IsSet() {
+		problems = append(problems, "cursor HMAC key requires a runtime file or runtime settings")
+	}
+	if c.RuntimeFile == "" && c.Runtime.Configured() {
+		if err := ValidateRuntimeConfig(c.Runtime, c.Environment); err != nil {
+			problems = append(problems, err.Error())
+		}
+	} else if c.Runtime.LocalPolicyKey != "" && c.Environment == EnvironmentProduction {
+		problems = append(problems, "local policy administration is forbidden in production")
 	}
 	if c.Environment != EnvironmentLocal && c.Environment != EnvironmentTest && c.Environment != EnvironmentProduction {
 		problems = append(problems, "environment must be local, test, or production")
@@ -46,28 +55,64 @@ func (c Config) Validate() error {
 		problems = append(problems, "tool authorization read TTL must be from 1ms through 30s")
 	}
 	for name, value := range map[string]time.Duration{
-		"http read header timeout":   c.HTTP.ReadHeaderTimeout,
-		"http read timeout":          c.HTTP.ReadTimeout,
-		"http handler timeout":       c.HTTP.HandlerTimeout,
-		"http write timeout":         c.HTTP.WriteTimeout,
-		"http idle timeout":          c.HTTP.IdleTimeout,
-		"http shutdown timeout":      c.HTTP.ShutdownTimeout,
-		"database connect timeout":   c.Database.ConnectTimeout,
-		"database health timeout":    c.Database.HealthTimeout,
-		"database statement timeout": c.Database.StatementTimeout,
-		"database lock timeout":      c.Database.LockTimeout,
-		"opa timeout":                c.OPA.Timeout,
-		"opa decision max TTL":       c.OPA.DecisionMaxTTL,
-		"opa bundle max age":         c.OPA.BundleMaxAge,
-		"trace export timeout":       c.Telemetry.TraceExportTimeout,
-		"trace batch timeout":        c.Telemetry.TraceBatchTimeout,
-		"valkey timeout":             c.Valkey.Timeout,
-		"oidc discovery timeout":     c.OIDC.DiscoveryTimeout,
-		"evidence timeout":           c.Evidence.Timeout,
+		"http read header timeout":     c.HTTP.ReadHeaderTimeout,
+		"http read timeout":            c.HTTP.ReadTimeout,
+		"http handler timeout":         c.HTTP.HandlerTimeout,
+		"http write timeout":           c.HTTP.WriteTimeout,
+		"http idle timeout":            c.HTTP.IdleTimeout,
+		"http shutdown timeout":        c.HTTP.ShutdownTimeout,
+		"database connect timeout":     c.Database.ConnectTimeout,
+		"database health timeout":      c.Database.HealthTimeout,
+		"database statement timeout":   c.Database.StatementTimeout,
+		"database lock timeout":        c.Database.LockTimeout,
+		"opa timeout":                  c.OPA.Timeout,
+		"opa decision max TTL":         c.OPA.DecisionMaxTTL,
+		"opa bundle max age":           c.OPA.BundleMaxAge,
+		"operational metrics interval": c.Telemetry.OperationalMetricsInterval,
+		"trace export timeout":         c.Telemetry.TraceExportTimeout,
+		"trace batch timeout":          c.Telemetry.TraceBatchTimeout,
+		"valkey timeout":               c.Valkey.Timeout,
+		"oidc discovery timeout":       c.OIDC.DiscoveryTimeout,
+		"evidence timeout":             c.Evidence.Timeout,
+		"evidence retry interval":      c.Evidence.RetryInterval,
+		"idempotency lease":            c.Operations.IdempotencyLease,
+		"stream heartbeat interval":    c.Operations.StreamHeartbeatInterval,
+		"stream poll interval":         c.Operations.StreamPollInterval,
+		"stream write timeout":         c.Operations.StreamWriteTimeout,
 	} {
 		if value <= 0 || value > maxTimeout {
 			problems = append(problems, fmt.Sprintf("%s must be greater than zero and at most %s", name, maxTimeout))
 		}
+	}
+	if c.Telemetry.OperationalMetricsInterval < time.Second {
+		problems = append(problems, "operational metrics interval must be at least 1s")
+	}
+	if c.Evidence.RetryInterval < 100*time.Millisecond {
+		problems = append(problems, "evidence retry interval must be at least 100ms")
+	}
+	if c.Operations.IdempotencyLease < time.Second {
+		problems = append(problems, "idempotency lease must be at least 1s")
+	}
+	if c.Operations.IdempotencyTTL < time.Minute || c.Operations.IdempotencyTTL > 7*24*time.Hour {
+		problems = append(problems, "idempotency TTL must be from 1m through 168h")
+	}
+	if c.Operations.StreamHeartbeatInterval < time.Second {
+		problems = append(problems, "stream heartbeat interval must be at least 1s")
+	}
+	if c.Operations.StreamPollInterval < 100*time.Millisecond || c.Operations.StreamPollInterval > time.Minute {
+		problems = append(problems, "stream poll interval must be from 100ms through 1m")
+	}
+	if c.Operations.StreamWriteTimeout < 100*time.Millisecond {
+		problems = append(problems, "stream write timeout must be at least 100ms")
+	}
+	if c.Operations.StreamMaxEvents < 1 || c.Operations.StreamMaxEvents > 1000000 {
+		problems = append(problems, "stream max events must be from 1 through 1000000")
+	}
+	if c.Operations.RevocationCursorRetention < time.Minute || c.Operations.RevocationCursorRetention > 7*24*time.Hour {
+		problems = append(problems, "revocation cursor retention must be from 1m through 168h")
+	}
+	if c.OPA.MaxConnections < 1 || c.OPA.MaxConnections > 1000 {
+		problems = append(problems, "OPA max connections must be from 1 through 1000")
 	}
 	for name, value := range map[string]time.Duration{"database max connection lifetime": c.Database.MaxConnectionLifetime, "database max connection idle time": c.Database.MaxConnectionIdleTime} {
 		if value <= 0 || value > 24*time.Hour {
@@ -316,4 +361,62 @@ func isLoopbackHost(host string) bool {
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
+}
+
+// ValidateRuntimeConfig checks the governed runtime configuration bounds and
+// paired trust-listener requirements.
+func ValidateRuntimeConfig(c RuntimeConfig, environment Environment) error {
+	if c.LocalPolicyKey != "" && environment != EnvironmentLocal && environment != EnvironmentTest {
+		return fmt.Errorf("local policy administration is forbidden in production")
+	}
+	integrationsMode := c.IntegrationsMode
+	if integrationsMode == "" {
+		integrationsMode = "file"
+	}
+	if integrationsMode != "file" && integrationsMode != "api" {
+		return fmt.Errorf("invalid integrations mode")
+	}
+	if integrationsMode == "api" && (c.LocalPolicyKey == "" || len(c.OPAAllowedOrigins) == 0) {
+		return fmt.Errorf("API integrations require signed administration and destination allowlist")
+	}
+	roleMappingsMode := c.RoleMappingsMode
+	if roleMappingsMode == "" {
+		roleMappingsMode = "file"
+	}
+	if roleMappingsMode != "file" && roleMappingsMode != "api" {
+		return fmt.Errorf("invalid role mappings mode")
+	}
+	if roleMappingsMode == "api" && c.LocalPolicyKey == "" {
+		return fmt.Errorf("API role mappings require signed administration profile")
+	}
+	if c.PolicyChannel == "" || len(c.PolicyChannel) > 128 || len(c.AuthorityConstraints) == 0 {
+		return fmt.Errorf("runtime policy channel and admission ceilings are required")
+	}
+	allowed := map[string]bool{
+		"max_execution_time_seconds": true,
+		"max_budget_usd_microunits":  true,
+		"max_llm_tokens":             true,
+		"max_tool_calls":             true,
+		"max_tool_calls_per_minute":  true,
+		"max_active_children":        true,
+		"max_total_children":         true,
+		"max_delegation_depth":       true,
+	}
+	for k, v := range c.AuthorityConstraints {
+		n, ok := v.(json.Number)
+		i, err := n.Int64()
+		if !ok || err != nil || !allowed[k] || i < 0 || i > 1<<53 || (k == "max_execution_time_seconds" && (i < 1 || i > 604800)) {
+			return fmt.Errorf("runtime admission ceiling is invalid")
+		}
+	}
+	trusted := c.TrustedAddress != "" || c.TLSCertificate != "" || c.TLSKey != "" || c.ClientCA != "" || c.WorkloadBindings != ""
+	if trusted && (c.TrustedAddress == "" || c.TLSCertificate == "" || c.TLSKey == "" || c.ClientCA == "" || c.WorkloadBindings == "") {
+		return fmt.Errorf("trusted runtime requires address, certificate, key, client CA and workload bindings")
+	}
+	if trusted {
+		if _, _, err := net.SplitHostPort(c.TrustedAddress); err != nil {
+			return fmt.Errorf("trusted runtime address is invalid")
+		}
+	}
+	return nil
 }
