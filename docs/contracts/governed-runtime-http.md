@@ -53,10 +53,12 @@ policy subject. Its Run resource attributes include `tool_id`,
 `tool_version`, `operation`, `connector_type` and `resource_projection`.
 The projection is the sorted list from TG of `field:<JSON value>` entries.
 The input also carries the action list, risk, approval and retry modes, and
-digests. AG checks that the Run is `RUNNING` with a current lease and
-unexpired deadline, and rechecks Run, policy and revocation authority after
-OPA before returning an allow. The decision is scoped to the requested actions
-and resources and expires within five seconds, bounded by the requested
+digests. A policy that checks `argument_profile` uses the TG invocation's
+normalized wire value, currently `tg-cjson-v1`. The TG catalog exposes the
+canonicalizer as `jcs-v1`. AG checks that the Run is `RUNNING` with a current
+lease and unexpired deadline. It rechecks Run, policy and revocation authority
+after OPA before returning an allow. The decision is scoped to the requested
+actions and resources and expires within five seconds, bounded by the requested
 duration, the lease expiry and the Run deadline.
 
 The baseline denies tools. In the tenant's reviewed policy module, a rule

@@ -188,3 +188,140 @@ with approval `01a2c143-4f70-7014-9d6d-77c4e30162f4` and the same two-call,
 300-second envelope. Signed read-only policy `stable` version `6`, digest
 `sha256:63590c193ce7a2def06d73f0b0cc3da7281554bebc6151bb4432b9dc2286fb03`,
 scoped admission and read access to that approved manifest.
+
+The mapper-fixed Kata guest reached AG for the exact native comment request
+on Run `01a2c148-7722-775b-98ef-0cf82fed9667`. AG denied it under policy
+version `7` as decision `01a2c14a-0e9a-79f7-a58b-e361f4f0b72d`. The policy
+mistook the tool catalog's `jcs-v1` value for TG's invocation field, which
+is `tg-cjson-v1`. The context digest and argument and resource digests all
+matched. TG confirmed no provider attempt and zero canary comments. AG
+recorded the Run as `FAILED` in event `01a2c14b-a32c-74bf-a94d-efcc71131a0c`.
+The corrected policy accepted the observed wire profile in OPA and rejected
+the catalog profile, another Run, a changed body, a changed resource digest,
+and another agent version.
+
+## Governed write
+
+Worker response latency increased after the AG PostgreSQL checkpoint began
+at `10:14:04Z`. A later forced checkpoint spent 31.887 seconds in progress,
+including an observed `DataFileFlush` wait. The operator temporarily set the
+homelab database's checkpoint interval to 15 minutes and ran that checkpoint
+before the timed suite. PostgreSQL kept `fsync`, `full_page_writes`, and
+`synchronous_commit` enabled. Preflight Run
+`01a2c14f-000a-72de-a3f9-19a97b896b97` completed, with five successful
+heartbeats and worker response times from 49.5 ms to 2.168 s.
+
+AG admitted the write Run `01a2c150-93b7-77b6-8355-185228058f06` under
+`stable` version `7`, then signed and activated version `8`, digest
+`sha256:d08f302d33c416cace63a5f4906f0b34b38a51a5d528dc2aeee12018e177dacf`.
+That activation permits the exact scratch comment only for the write Run.
+TG sourced the live version from a private override for that Run. The worker
+claim retained its original version `7` admission evidence.
+
+TG invocation `01a2c152-2bdc-7cf4-a88b-1540d79f7771` matched AG allow
+decision `01a2c152-3b4c-77a5-b53a-ba793a9921ab` and its outbox record.
+GitHub returned 201, request `C497:B7E0A:1D7D4E4B:2D01D3D8:6B3389C9`,
+and a separate GitHub query found exactly one matching
+[scratch PR comment](https://github.com/bdobrica/thinkpixel-tg-demo-scratch-20261229/pull/1#issuecomment-8182285115).
+
+AR observed Codex's task completion in the guest, while the host did not
+receive the fenced terminal turn needed to persist a continuation checkpoint.
+The AG deadline and lease expired together at `10:25:13.151680Z`. The caller
+cancelled the Run after expiry, and TG returned the provider relay to read-only
+mode. The confirmed comment remains the single provider effect.
+
+AR identified the original Session as `01a2c14b-c216-7210-a47d-f6297395b946`
+and the write Execution as `01a2c151-58d8-7fab-9a3a-a23273fed937`.
+It verified that sandbox `01a2c151-5bc9-7786-9317-496984a30def` and Kata Pod
+`ce112abf-b5bb-4ade-a513-b6944ef48d72` were removed. The Session remained
+`DEGRADED` without an eligible checkpoint or retained vendor state. Its
+per-Execution LLMGW key was disabled after four real model responses.
+
+The separate read-only Session `01a2c155-9a29-7715-8590-7e411a157e08`
+started under AG Run `01a2c157-b922-7b0d-982b-0f91cd765c6f`. It exercised a
+local workspace read without invoking TG. The host missed the terminal turn
+again, and AG recorded `FAILED` as event
+`01a2c15c-1c39-782f-92d5-ee0c9f8cfe47`. No resumed Run was admitted for that
+Session.
+
+Diagnostic Run `01a2c160-f717-7c43-af05-c879df4ad747` used read-only
+`stable` version `9`. TG invocation `01a2c161-fb8b-7d78-bac8-33ab599040f1`
+matched AG allow `01a2c162-0ac1-72f0-aad2-e8be2445bd6f` and its outbox row.
+GitHub returned 200 for the read. The guest observed completion and AR sent
+STOP. AR traced the failed checkpoint to capture drain timing around export.
+The diagnostic Run ended `FAILED` with no checkpoint. Version `9` removed
+the old Run-specific comment rule from the active policy.
+
+After fixing capture drain and export ordering, AR rebuilt the pinned guest
+as `docker.io/library/thinkpixel-codex@sha256:287ca588da2bad71db1dfdaa768bca4a6b4c90fe5a4aa18327277f2bbdc1d70c`.
+AG approved manifest
+`sha256:75a9117ff9541c30a2f66305fde8a2261fceb87e006a90084fc7036fa75ceff2`
+as `01a2c165-ff5f-72f0-ac89-1db3a62f93b3`. Signed `stable` version `10`,
+digest `sha256:7065cc434e5fba9327c086042bca940bac920c7f1239f76dd64e2344cb344492`,
+authorizes only the scratch read.
+
+## Separate read-only continuation
+
+An initial v10 admission ended before sandbox creation after AR lost an
+LLMGW key mint response. AR found and disabled the unused key. AG cancelled
+that Run. On the fresh Session `01a2c16a-e346-7dd4-8bbd-baf675e1d0f2`,
+AR claimed Run `01a2c16b-d342-7c53-baf5-7a2455a2d39f`, and Codex completed
+the live scratch PR read. TG invocation `01a2c16d-c075-7b82-b9f5-14502282b523`
+matched AG allow `01a2c16d-d009-7a01-a6bd-5578c597bba3` and its outbox row.
+GitHub confirmed the read as request `C47F:177B:5CA76D9:8E497C7:6B3390D9`.
+AG recorded `COMPLETED` at `10:52:19.070640Z`.
+
+AR suspended the Session at signed checkpoint
+`01a2c16d-f718-7631-bb81-8066c4ef1e8c`, manifest digest
+`sha256:80d37726a2f3518cffb626e2824d32844de6e4a42eb63962d4b6d4cd7e3e108c`.
+AR verified deletion of the original sandbox and Kata Pod
+`26957556-2f14-4f8c-ba68-8682d43cbbd5`. The saved Codex thread is
+`01a2c16d-a0e1-7d30-82b4-8737d7609a42`.
+
+AR verified the restored workspace file and Codex thread from that signed
+checkpoint in an offline, deny-all probe. The same Session returned to `IDLE`
+at version `7`, and AG admitted Run `01a2c170-4836-7be1-8834-4275b7223a15`
+with the same approved manifest under read-only activation `10`. The operator
+temporarily extended the checkpoint interval to 20 minutes during the offline
+restore so the scheduled flush would land after the resumed Run's deadline.
+
+AR started Execution `01a2c170-d456-7c23-98fe-665e523ea8a0`, generation `2`,
+in the existing Session using a distinct Kata pod
+`1fc402eb-de82-4ad3-be33-c75cf45f8151`. An independent cluster query verified
+the replacement running and the prior pod absent. The resumed Codex thread
+matched the checkpoint. The live `/workspace/context.txt` digest matched
+`sha256:28830b24aa7d212fa2ba0aabd77ff693f1cdd654df7af3be39bc8145902b4d79`,
+and the new execution-scoped LLMGW key served real model responses.
+The host did not receive a terminal turn after the local-command sequence.
+AG recorded the resumed Run as `FAILED`. The replacement, same thread and
+workspace recovery were verified during live execution.
+
+A final no-shell control, Run `01a2c177-3870-73c1-8143-13f25debc4bb`,
+also lacked a fenced terminal turn and checkpoint. AG recorded a scratch
+read allow, `01a2c178-5567-7125-abfe-132ec79353d2`, and its outbox event.
+TG's authorization ledger write timed out before it called GitHub for that
+invocation. The earlier confirmed read and the single comment are the
+attributable provider evidence.
+
+The authorized comment, physical sandbox deletion, and checkpoint-based
+continuation were each observed. The comment-producing Session itself could
+not be resumed through AR's normal API because it had no signed checkpoint.
+
+## Lab closeout
+
+All demo Runs are terminal. The comment Run ended `CANCELLED`. The read-only
+continuation pair ended `COMPLETED` and `FAILED`, and the final no-shell
+control ended `FAILED`. AR verified that the disposable Kata pods and the
+offline restore pod were absent and that the execution-scoped LLMGW keys had
+been disabled. TG removed its transient relay, credentials and policy
+override. Its final GitHub query found one matching canary, comment
+`8182285115`.
+
+The operator removed the temporary checkpoint setting. PostgreSQL reported
+its original 300-second default and kept `fsync`, `full_page_writes` and
+`synchronous_commit` enabled. AG, OPA, identity, TG, and both PostgreSQL
+instances were all Ready. AG remained on signed read-only activation `10`.
+
+The AR runner is documented in `ThinkPixelAR/cmd/thinkpixelar/README.md`
+under Governed demo. TG records the provider and relay evidence in
+`ThinkPixelTG/docs/homelab-deployment-evidence.md`.
