@@ -2,6 +2,8 @@ package application
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -26,6 +28,7 @@ type ToolAuthorization struct {
 	Profile         string
 	ActivePolicy    func() (string, int64, bool)
 	ReadDecisionTTL time.Duration
+	ApprovalWaitTTL time.Duration
 }
 
 type ToolAuthorizationRequest struct {
@@ -38,6 +41,8 @@ type ToolAuthorizationRequest struct {
 	Resources, Actions                                             []string
 	Operation, ConnectorType, PolicyProfile, PolicyVersion         string
 	Deadline                                                       time.Duration
+	ApprovalID                                                     string
+	ReviewSummary                                                  json.RawMessage
 }
 
 type ToolAuthorizationDecision struct {
@@ -45,6 +50,9 @@ type ToolAuthorizationDecision struct {
 	IssuedAt, ExpiresAt                             time.Time
 	Epoch                                           int64
 	Allow                                           bool
+	ApprovalID                                      string
+	ApprovalStatus                                  string
+	ApprovalExpiresAt                               *time.Time
 }
 
 func (s ToolAuthorization) Authorize(ctx context.Context, c ToolAuthorizationRequest) (ToolAuthorizationDecision, error) {
@@ -59,7 +67,8 @@ func (s ToolAuthorization) Authorize(ctx context.Context, c ToolAuthorizationReq
 	if !ok {
 		return ToolAuthorizationDecision{}, domain.NewError(domain.CodeUnavailable, "tool policy is unavailable").WithRetryable()
 	}
-	if c.PolicyProfile != s.Profile || c.PolicyVersion != strconv.FormatInt(version, 10) {
+	activeVersionStr := strconv.FormatInt(version, 10)
+	if c.PolicyProfile != s.Profile || (c.PolicyVersion != activeVersionStr && c.PolicyVersion != "current") {
 		return ToolAuthorizationDecision{}, domain.NewError(domain.CodeConflict, "tool policy profile or version is stale")
 	}
 	now := s.Clock.Now().UTC()
@@ -98,9 +107,23 @@ func (s ToolAuthorization) Authorize(ctx context.Context, c ToolAuthorizationReq
 		ttl = s.ReadDecisionTTL
 	}
 	out := ToolAuthorizationDecision{
-		ID: in.DecisionID, PolicyID: digest, PolicyVersion: c.PolicyVersion, IssuedAt: now,
+		ID: in.DecisionID, PolicyID: digest, PolicyVersion: activeVersionStr, IssuedAt: now,
 		ExpiresAt: now.Add(min(c.Deadline, ttl)), Epoch: snapshot.Epochs.Security,
 		Checkpoint: fmt.Sprintf("ag:v1:%d:%d:%d:%d", snapshot.Sequence, snapshot.Epochs.Security, snapshot.Epochs.TenantPolicy, snapshot.Epochs.TenantRevocation),
+	}
+
+	decisionID, err := domain.ParseID(out.ID)
+	if err != nil {
+		return ToolAuthorizationDecision{}, err
+	}
+	principal, err := domain.ParseID(c.Caller.ID)
+	if err != nil {
+		return ToolAuthorizationDecision{}, domain.NewError(domain.CodeUnauthenticated, "invalid gateway principal")
+	}
+
+	// Fast path: TG is checking or consuming an existing interactive tool approval.
+	if c.ApprovalID != "" {
+		return s.authorizeWithApproval(ctx, c, state, in, snapshot, decisionID, principal, digest, version, now, out)
 	}
 
 	switch {
@@ -119,14 +142,49 @@ func (s ToolAuthorization) Authorize(ctx context.Context, c ToolAuthorizationReq
 			return ToolAuthorizationDecision{}, err
 		}
 	}
-	decisionID, err := domain.ParseID(out.ID)
-	if err != nil {
-		return ToolAuthorizationDecision{}, err
+
+	// When approval is required and the store supports interactive tool approvals,
+	// create or retrieve the durable pending approval bound to this exact invocation.
+	if !out.Allow && out.Reason == "approval_required" {
+		if approvalStore, ok := s.Store.(ports.ToolApprovalStore); ok {
+			waitTTL := s.ApprovalWaitTTL
+			if waitTTL <= 0 {
+				waitTTL = 5 * time.Minute
+			}
+			expiresAt := now.Add(waitTTL)
+			if state.Run.DeadlineAt != nil && state.Run.DeadlineAt.Before(expiresAt) {
+				expiresAt = state.Run.DeadlineAt.UTC()
+			}
+			if expiresAt.After(now) {
+				approvalID, idErr := domain.NewID()
+				eventID, evErr := domain.NewID()
+				auditID, auErr := domain.NewID()
+				outboxID, obErr := domain.NewID()
+				if idErr != nil || evErr != nil || auErr != nil || obErr != nil {
+					return ToolAuthorizationDecision{}, domain.NewError(domain.CodeInternal, "could not allocate tool approval identifiers")
+				}
+				agentID, _ := domain.ParseID(c.AgentID)
+				workloadID, _ := domain.ParseID(c.WorkloadID)
+				record, _, createErr := approvalStore.CreateOrGetToolApproval(ctx, ports.ToolApprovalCreate{
+					ID: approvalID, EventID: eventID, AuditID: auditID, OutboxID: outboxID,
+					TenantID: c.TenantID, RunID: c.RunID, InvocationID: c.RequestID,
+					AgentID: agentID, AgentVersion: c.AgentVersion,
+					ToolID: c.ToolID, ToolVersion: c.ToolVersion, Operation: c.Operation, ConnectorType: c.ConnectorType,
+					ResourceProjection: c.Resources, ArgumentDigest: c.ArgumentDigest, ResourceDigest: c.ResourceDigest,
+					ReviewSummary: c.ReviewSummary, RequestedByWorkloadID: workloadID, RunRequestedBy: state.Run.RequestedBy,
+					ExpiresAt: expiresAt, CreatedAt: now,
+				})
+				if createErr != nil {
+					return ToolAuthorizationDecision{}, domain.WrapError(domain.CodeUnavailable, "tool approval persistence is unavailable", createErr).WithRetryable()
+				}
+				out.ApprovalID = record.ID.String()
+				out.ApprovalStatus = string(record.Status)
+				exp := record.ExpiresAt
+				out.ApprovalExpiresAt = &exp
+			}
+		}
 	}
-	principal, err := domain.ParseID(c.Caller.ID)
-	if err != nil {
-		return ToolAuthorizationDecision{}, domain.NewError(domain.CodeUnauthenticated, "invalid gateway principal")
-	}
+
 	err = s.Store.RecordToolAuthorization(ctx, ports.ToolAuthorizationEvidence{
 		ID: decisionID, TenantID: c.TenantID, PrincipalID: principal, RunID: c.RunID, RequestID: c.RequestID,
 		Reason: out.Reason, Allow: out.Allow, At: now, PolicyDigest: digest, PolicyVersion: version,
@@ -137,6 +195,119 @@ func (s ToolAuthorization) Authorize(ctx context.Context, c ToolAuthorizationReq
 	}
 	if out.Allow && out.ExpiresAt.Sub(s.Clock.Now()) < time.Millisecond {
 		return ToolAuthorizationDecision{}, domain.NewError(domain.CodeConflict, "tool decision expired")
+	}
+	return out, nil
+}
+
+func (s ToolAuthorization) authorizeWithApproval(
+	ctx context.Context,
+	c ToolAuthorizationRequest,
+	state ports.WorkerRunAuthority,
+	in policy.Input,
+	snapshot ports.RevocationSnapshot,
+	decisionID, principal domain.ID,
+	digest string,
+	version int64,
+	now time.Time,
+	out ToolAuthorizationDecision,
+) (ToolAuthorizationDecision, error) {
+	approvalStore, ok := s.Store.(ports.ToolApprovalStore)
+	if !ok {
+		return ToolAuthorizationDecision{}, domain.NewError(domain.CodeUnavailable, "tool approvals are not enabled")
+	}
+	approvalID, err := domain.ParseID(c.ApprovalID)
+	if err != nil {
+		return ToolAuthorizationDecision{}, domain.NewError(domain.CodeInvalidArgument, "invalid approval identifier")
+	}
+
+	// Always re-verify run, identity, agent version, and revocations before consuming.
+	switch {
+	case !activeToolRun(state, now):
+		out.Reason = "run_inactive"
+	case c.Subject != state.Run.RequestedBy.String() || c.WorkloadID != state.Lease.WorkerID.String():
+		out.Reason = "policy_denied"
+	case c.AgentID != state.Run.AgentID.String() || c.AgentVersion != state.Run.VersionDigest:
+		out.Reason = "agent_version_denied"
+	case policy.AnyRevocationMatches(snapshot.Active, in):
+		out.Reason = "revoked"
+	}
+	if out.Reason != "" {
+		if recErr := s.Store.RecordToolAuthorization(ctx, ports.ToolAuthorizationEvidence{
+			ID: decisionID, TenantID: c.TenantID, PrincipalID: principal, RunID: c.RunID, RequestID: c.RequestID,
+			Reason: out.Reason, Allow: false, At: now, PolicyDigest: digest, PolicyVersion: version,
+			ContextDigest: c.ContextDigest, ArgumentDigest: c.ArgumentDigest, ResourceDigest: c.ResourceDigest,
+		}); recErr != nil {
+			return ToolAuthorizationDecision{}, domain.WrapError(domain.CodeUnavailable, "tool authorization evidence is unavailable", recErr).WithRetryable()
+		}
+		return out, nil
+	}
+
+	eventID, evErr := domain.NewID()
+	consumptionID, coErr := domain.NewID()
+	if evErr != nil || coErr != nil {
+		return ToolAuthorizationDecision{}, domain.NewError(domain.CodeInternal, "could not allocate consumption identifiers")
+	}
+	consumedNow, status, record, err := approvalStore.ConsumeToolApproval(ctx, ports.ToolApprovalConsume{
+		TenantID: c.TenantID, RunID: c.RunID, ApprovalID: approvalID, InvocationID: c.RequestID,
+		ToolID: c.ToolID, ToolVersion: c.ToolVersion, ArgumentDigest: c.ArgumentDigest, ResourceDigest: c.ResourceDigest,
+		EventID: eventID, ConsumptionID: consumptionID,
+		Evidence: ports.ToolAuthorizationEvidence{
+			ID: decisionID, TenantID: c.TenantID, PrincipalID: principal, RunID: c.RunID, RequestID: c.RequestID,
+			Reason: "approval_granted", Allow: true, At: now, PolicyDigest: digest, PolicyVersion: version,
+			ContextDigest: c.ContextDigest, ArgumentDigest: c.ArgumentDigest, ResourceDigest: c.ResourceDigest,
+		},
+	})
+	if err != nil {
+		var domainErr *domain.Error
+		if errors.As(err, &domainErr) && (domainErr.Code() == domain.CodeNotFound || domainErr.Code() == domain.CodeConflict) {
+			out.Reason = "approval_invalid"
+			out.ApprovalID = c.ApprovalID
+			return out, nil
+		}
+		return ToolAuthorizationDecision{}, domain.WrapError(domain.CodeUnavailable, "tool approval verification is unavailable", err).WithRetryable()
+	}
+
+	out.ApprovalID = record.ID.String()
+	out.ApprovalStatus = string(status)
+	exp := record.ExpiresAt
+	out.ApprovalExpiresAt = &exp
+
+	if consumedNow {
+		// Consumed atomically with audit/outbox inside ConsumeToolApproval.
+		if state.Lease.ExpiresAt.Before(out.ExpiresAt) {
+			out.ExpiresAt = state.Lease.ExpiresAt
+		}
+		if state.Run.DeadlineAt != nil && state.Run.DeadlineAt.Before(out.ExpiresAt) {
+			out.ExpiresAt = *state.Run.DeadlineAt
+		}
+		out.Allow = true
+		out.Reason = "approval_granted"
+		return out, nil
+	}
+
+	switch status {
+	case ports.ToolApprovalPending:
+		// Avoid writing redundant audit rows while TG polls a pending approval.
+		out.Allow = false
+		out.Reason = "approval_pending"
+		return out, nil
+	case ports.ToolApprovalRejected:
+		out.Allow = false
+		out.Reason = "approval_rejected"
+	case ports.ToolApprovalExpired:
+		out.Allow = false
+		out.Reason = "approval_expired"
+	default:
+		out.Allow = false
+		out.Reason = "approval_invalid"
+	}
+
+	if recErr := s.Store.RecordToolAuthorization(ctx, ports.ToolAuthorizationEvidence{
+		ID: decisionID, TenantID: c.TenantID, PrincipalID: principal, RunID: c.RunID, RequestID: c.RequestID,
+		Reason: out.Reason, Allow: false, At: now, PolicyDigest: digest, PolicyVersion: version,
+		ContextDigest: c.ContextDigest, ArgumentDigest: c.ArgumentDigest, ResourceDigest: c.ResourceDigest,
+	}); recErr != nil {
+		return ToolAuthorizationDecision{}, domain.WrapError(domain.CodeUnavailable, "tool authorization evidence is unavailable", recErr).WithRetryable()
 	}
 	return out, nil
 }
