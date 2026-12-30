@@ -91,6 +91,7 @@ type Dependencies struct {
 	TrustedUsage           http.Handler
 	GovernedWorker         http.Handler
 	ToolAuthorization      http.Handler
+	ToolApprovals          http.Handler
 	ResourceExtension      http.Handler
 	ResourceSettlement     http.Handler
 	Revocations            http.Handler
@@ -229,6 +230,11 @@ func newHandler(httpConfig config.HTTPConfig, dependencies Dependencies, readine
 	}
 	if dependencies.ToolAuthorization != nil {
 		mount("POST /v1/trusted/tools/authorize", dependencies.ToolAuthorization)
+	}
+	if dependencies.ToolApprovals != nil {
+		mount("GET /v1/approvals", dependencies.ToolApprovals)
+		mount("GET /v1/approvals/{approval_id}", dependencies.ToolApprovals)
+		mount("POST /v1/approvals/{approval_id}/decisions", dependencies.ToolApprovals)
 	}
 	if dependencies.TrustedUsage != nil {
 		mount("POST /v1/trusted/runs/{run_id}/usage", dependencies.TrustedUsage)

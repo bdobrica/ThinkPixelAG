@@ -231,6 +231,7 @@ func (r *runtimeRoutes) mount(d *httpserver.Dependencies, trusted bool) {
 		d.RunSignal = r.route("signal", false)
 		d.RunCancellation = r.route("cancel", false)
 		d.RunEvents = r.route("events", false)
+		d.ToolApprovals = r.route("tool-approvals", false)
 		d.ResourceExtension = r.route("extension", false)
 		d.Revocations = r.route("revocation", false)
 	}
@@ -431,6 +432,10 @@ func (r *runtimeRoutes) handler(ctx context.Context, name string, tenant domain.
 			Store: r.repositories, Policy: &measuredPolicy{base, r.metrics}, Clock: r.clock,
 			Profile: r.runtime.PolicyChannel, ActivePolicy: active,
 			ReadDecisionTTL: r.settings.ToolAuthorizationReadTTL,
+		}), nil
+	case "tool-approvals":
+		return httpserver.ToolApprovalsHandler(r.verifier, &application.ToolApprovalService{
+			Store: repo, Policy: evaluator, Clock: r.clock,
 		}), nil
 	case "usage":
 		s, e := application.NewTrustedUsageService(repo, evaluator, r.clock, r.accelerator)

@@ -1,6 +1,7 @@
 package httpserver
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"mime"
@@ -43,16 +44,18 @@ type toolAuthorizationBody struct {
 		ApprovalMode string `json:"approval_mode"`
 		RetryMode    string `json:"retry_mode"`
 	} `json:"tool"`
-	ArgumentProfile     string   `json:"argument_profile"`
-	ArgumentDigest      string   `json:"argument_digest"`
-	ResourceDigest      string   `json:"resource_digest"`
-	Resources           []string `json:"resources"`
-	Actions             []string `json:"actions"`
-	Operation           string   `json:"operation"`
-	ConnectorType       string   `json:"connector_type"`
-	RequestedDeadlineMS int64    `json:"requested_deadline_ms"`
-	PolicyProfile       string   `json:"policy_profile"`
-	PolicyVersion       string   `json:"policy_version"`
+	ArgumentProfile     string          `json:"argument_profile"`
+	ArgumentDigest      string          `json:"argument_digest"`
+	ResourceDigest      string          `json:"resource_digest"`
+	Resources           []string        `json:"resources"`
+	Actions             []string        `json:"actions"`
+	Operation           string          `json:"operation"`
+	ConnectorType       string          `json:"connector_type"`
+	RequestedDeadlineMS int64           `json:"requested_deadline_ms"`
+	PolicyProfile       string          `json:"policy_profile"`
+	PolicyVersion       string          `json:"policy_version"`
+	ApprovalID          string          `json:"approval_id,omitempty"`
+	ReviewSummary       json.RawMessage `json:"review_summary,omitempty"`
 }
 
 func ToolAuthorizationHandler(service ToolAuthorizationApplication) http.Handler {
@@ -92,6 +95,7 @@ func ToolAuthorizationHandler(service ToolAuthorizationApplication) http.Handler
 			ArgumentDigest: body.ArgumentDigest, ResourceDigest: body.ResourceDigest, Resources: body.Resources, Actions: body.Actions,
 			Operation: body.Operation, ConnectorType: body.ConnectorType, PolicyProfile: body.PolicyProfile, PolicyVersion: body.PolicyVersion,
 			Deadline: time.Duration(body.RequestedDeadlineMS) * time.Millisecond,
+			ApprovalID: body.ApprovalID, ReviewSummary: body.ReviewSummary,
 		})
 		if err != nil {
 			WriteError(w, r, err)
@@ -105,8 +109,22 @@ func ToolAuthorizationHandler(service ToolAuthorizationApplication) http.Handler
 			constraints["max_duration_ms"] = decision.ExpiresAt.Sub(decision.IssuedAt).Milliseconds()
 		}
 		approval := map[string]any{"required": false, "mode": "none"}
-		if decision.Reason == "approval_required" {
+		if decision.Reason == "approval_required" || decision.Reason == "approval_pending" {
 			approval = map[string]any{"required": true, "mode": body.Tool.ApprovalMode}
+			if decision.ApprovalID != "" {
+				approval["approval_id"] = decision.ApprovalID
+			}
+			if decision.ApprovalStatus != "" {
+				approval["status"] = decision.ApprovalStatus
+			}
+			if decision.ApprovalExpiresAt != nil {
+				approval["expires_at"] = decision.ApprovalExpiresAt.UTC()
+			}
+		} else if decision.ApprovalID != "" {
+			approval["approval_id"] = decision.ApprovalID
+			if decision.ApprovalStatus != "" {
+				approval["status"] = decision.ApprovalStatus
+			}
 		}
 		w.Header().Set("Content-Type", toolAuthorizationMediaType+`;profile="`+toolAuthorizationProfile+`"`)
 		w.Header().Set("Cache-Control", "no-store")
@@ -131,6 +149,17 @@ func (b toolAuthorizationBody) valid() bool {
 	}
 	if b.Context.Actor != "" && !validToolText(b.Context.Actor) {
 		return false
+	}
+	if b.ApprovalID != "" {
+		if _, err := domain.ParseID(b.ApprovalID); err != nil {
+			return false
+		}
+	}
+	if len(b.ReviewSummary) > 0 {
+		trimmed := bytes.TrimSpace(b.ReviewSummary)
+		if len(trimmed) > 8192 || len(trimmed) == 0 || trimmed[0] != '{' || !json.Valid(trimmed) {
+			return false
+		}
 	}
 	if b.CurrentTime.IsZero() || b.RequestedDeadlineMS < 1 || b.RequestedDeadlineMS > int64((24*time.Hour)/time.Millisecond) ||
 		!domain.ValidDigest("sha256:"+b.ArgumentDigest) || !domain.ValidDigest("sha256:"+b.ResourceDigest) ||
