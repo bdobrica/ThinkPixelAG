@@ -316,9 +316,9 @@ func (r *TenantRepository) consumeToolApproval(ctx context.Context, input ports.
 
 		reasons, _ := json.Marshal([]string{input.Evidence.Reason})
 		metadata, _ := json.Marshal(map[string]any{
-			"approval_id": input.ApprovalID.String(),
+			"approval_id":            input.ApprovalID.String(),
 			"gateway_request_digest": fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(input.Evidence.RequestID))),
-			"policy_digest": input.Evidence.PolicyDigest, "policy_version": input.Evidence.PolicyVersion,
+			"policy_digest":          input.Evidence.PolicyDigest, "policy_version": input.Evidence.PolicyVersion,
 			"context_digest": input.Evidence.ContextDigest, "argument_digest": input.Evidence.ArgumentDigest, "resource_digest": input.Evidence.ResourceDigest,
 		})
 		audit := AuditEvent{

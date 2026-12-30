@@ -94,7 +94,7 @@ func ToolAuthorizationHandler(service ToolAuthorizationApplication) http.Handler
 			ApprovalMode: body.Tool.ApprovalMode, RetryMode: body.Tool.RetryMode, ArgumentProfile: body.ArgumentProfile,
 			ArgumentDigest: body.ArgumentDigest, ResourceDigest: body.ResourceDigest, Resources: body.Resources, Actions: body.Actions,
 			Operation: body.Operation, ConnectorType: body.ConnectorType, PolicyProfile: body.PolicyProfile, PolicyVersion: body.PolicyVersion,
-			Deadline: time.Duration(body.RequestedDeadlineMS) * time.Millisecond,
+			Deadline:   time.Duration(body.RequestedDeadlineMS) * time.Millisecond,
 			ApprovalID: body.ApprovalID, ReviewSummary: body.ReviewSummary,
 		})
 		if err != nil {
